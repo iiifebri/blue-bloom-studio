@@ -2974,27 +2974,32 @@
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const HUD_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#@$%&/\\<>*+=';
   const hudScramble = new Map(); // key -> { text, start }
+  // Scramble clock starts on the first rendered frame (set in frame()),
+  // not at script parse / first draw call, so a heavy first paint on
+  // phones cannot eat the whole effect before it is visible.
+  let hudFirstFrameAt = null;
 
   function scrambleLine(key, text, staggerIdx) {
     if (HUD_REDUCED_MOTION) return text;
     const now = performance.now();
+    const epoch = hudFirstFrameAt === null ? now : hudFirstFrameAt;
     let entry = hudScramble.get(key);
     if (!entry || entry.text !== text) {
-      entry = { text, start: now + staggerIdx * 60 };
+      // Initial lines wait 350ms after the first frame so the page is
+      // visibly on screen before decoding starts; later changes start now.
+      const base = Math.max(now, epoch + 350);
+      entry = { text, start: base + staggerIdx * 90 };
       hudScramble.set(key, entry);
     }
-    const duration = Math.min(1400, 650 + text.length * 30);
+    const duration = Math.min(2400, 2000 + text.length * 20);
     const p = (now - entry.start) / duration;
     if (p >= 1) return text;
-    if (p <= 0) {
-      // Waiting for its stagger slot: full scramble
-    }
     const locked = Math.max(0, Math.floor(Math.max(0, p) * text.length));
     const bucket = Math.floor(now / 45);
     let out = '';
     for (let i = 0; i < text.length; i++) {
       const ch = text[i];
-      if (i < locked || ch === ' ' || ch === ':' || ch === '/') out += ch;
+      if (i < locked || ch === ' ') out += ch;
       else out += HUD_GLYPHS[(bucket * 31 + i * 17 + staggerIdx * 7) % HUD_GLYPHS.length];
     }
     return out;
@@ -3977,6 +3982,7 @@
   }
 
   function frame(now) {
+    if (hudFirstFrameAt === null) hudFirstFrameAt = now;
     if (startTime === null) {
       startTime = now;
       lastTime = now;
