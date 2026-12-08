@@ -655,7 +655,6 @@
           <button class="chip" type="button" data-obj="daisy"><span class="chip-dot" style="background:#facc15"></span>Daisy</button>
           <button class="chip" type="button" data-obj="sunflower"><span class="chip-dot" style="background:#f97316"></span>Sunflower</button>
           <button class="chip" type="button" data-obj="rose"><span class="chip-dot" style="background:#ef4444"></span>Rose</button>
-          <button class="chip" type="button" data-obj="christmas-tree"><span class="chip-dot" style="background:#16a34a"></span>Christmas Tree</button>
           <button class="chip" type="button" data-obj="text3d"><span class="chip-dot" style="background:#1e3a8a"></span>Text 3D</button>
         </div>
       </div>
@@ -956,12 +955,6 @@
       petals: { h: 349, s: 88, baseL: 52, hex: '#e11d48' },
       center: { h: 346, s: 90, baseL: 38, hex: '#9f1239' },
       stem:   { h: 136, s: 54, baseL: 31, hex: '#166534' }
-    },
-    'christmas-tree': {
-      label: 'CHRISTMAS TREE',
-      petals: { h: 142, s: 72, baseL: 36, hex: '#16a34a' },
-      center: { h: 349, s: 88, baseL: 52, hex: '#e11d48' },
-      stem:   { h: 26,  s: 64, baseL: 32, hex: '#92400e' }
     },
     'text3d': {
       label: 'TEXT 3D',
@@ -1768,10 +1761,10 @@
     const cosP = Math.cos(totalPitch);
     const sinP = Math.sin(totalPitch);
 
-    // Gentle breathing sway & 5-second tap re-bloom
+    // Gentle breathing sway & tap-toggle bloom (state persists until tapped again)
     const breath = Math.sin(loopTheta - 0.4); // -1..1
-    const bloomOpen = opts.frozenBloom ? 0 : rebloom.amount;         // 0..1
-    const wavePosNow = opts.frozenBloom ? -1 : rebloom.wavePos;
+    const bloomOpen = opts.frozenBloom ? (opts.bloomAmount || 0) : bloom.amount; // 0..1
+    const wavePosNow = opts.frozenBloom ? -1 : bloom.wavePos;
 
     const swayX = Math.sin(loopTheta) * 11.0;
     const swayY = Math.cos(loopTheta) * 4.5;
@@ -2180,403 +2173,6 @@
     ctx.textBaseline = 'middle';
     let lastFontSize = -1;
 
-    for (let i = 0; i < count; i++) {
-      const pt = active[i];
-      if (pt.size !== lastFontSize) {
-        ctx.font = FONT_CACHE[pt.size];
-        lastFontSize = pt.size;
-      }
-      ctx.fillStyle = pt.color;
-      ctx.fillText(pt.glyph, pt.sx, pt.sy);
-    }
-  }
-
-  // =========================================================================
-  // CHRISTMAS TREE OBJECT — ASCII 3D GLYPH PINE, RED/GOLD BAUBLES, BERRIES, STAR
-  // Same software 3D pipeline as the flowers: pre-generated surface samples,
-  // depth-sorted glyphs in the shared pool, size/brightness by depth and the
-  // top-left directional light, ambient orbit + drag rotation, letters mode.
-  // Color wells: Petals = foliage, Center = ornaments, Stem = trunk.
-  // =========================================================================
-
-  const TREE_TOP_Y = -330;   // foliage top (world units, +Y down, origin at tree center)
-  const TREE_BOT_Y = 226;    // foliage bottom skirt rim; trunk shows clearly below
-
-  function treeConeRadius(y) {
-    const t = clamp01((y - TREE_TOP_Y) / (TREE_BOT_Y - TREE_TOP_Y));
-    return lerp(34, 270, Math.pow(t, 0.92));
-  }
-
-  // Layered pine tiers: 6 distinct drooping skirts with a visible step and
-  // shadow line between tiers, like the reference. Each tier's rim flares
-  // out and droops well past the narrower top of the tier below it, and the
-  // top rows of each tier sit in shadow under the skirt above.
-  const treeFoliageSamples = (() => {
-    const arr = [];
-    const rng = mulberry32(20261225);
-    let id = 90000;
-    for (let tier = 0; tier < 6; tier++) {
-      const topY = TREE_TOP_Y + tier * 88;
-      const botY = topY + 82;
-      const rBot = 62 + tier * 40;
-      const rTop = Math.max(14, rBot - 52);
-      const ROWS = 10;
-      for (let row = 0; row < ROWS; row++) {
-        const v = row / (ROWS - 1);
-        // Rim flares out and droops down like the reference branch tips
-        const r = lerp(rTop, rBot, Math.pow(v, 0.8)) + 20 * v * v * v;
-        const y = lerp(topY, botY, v) + 34 * v * v * v;
-        const cols = Math.max(10, Math.round((TAU * r) / 14.6));
-        for (let c = 0; c < cols; c++) {
-          const h = hashInt(id++);
-          arr.push({
-            ang: (c / cols) * TAU + (row % 2) * 0.11 + (rng() - 0.5) * 0.05,
-            r: r + (rng() - 0.5) * 10,
-            y: y + (rng() - 0.5) * 8,
-            v,
-            hash: h / 4294967295,
-            seed: h,
-            rate: (h % 3 === 0) ? 10 : ((h % 3 === 1) ? 20 : 30)
-          });
-        }
-      }
-    }
-    return arr;
-  })();
-
-  // Bauble ornaments: sparse but big, red and gold only, stuck onto the
-  // foliage surface (center embedded in the leaves, front half showing).
-  // Angles are biased toward the front
-  // (ang = PI/2 faces the camera at rest) so several read clearly at rest.
-  const treeOrnamentSamples = (() => {
-    const arr = [];
-    const rng = mulberry32(1225);
-    let id = 96000;
-    for (let i = 0; i < 10; i++) {
-      const band = i % 3;                       // 0 large, 1 medium, 2 small
-      const y = lerp(-268, 178, (((i * 7) % 10) + 0.5 + (rng() - 0.5) * 0.6) / 10);
-      const size = band === 0 ? lerp(23, 29, rng()) : band === 1 ? lerp(17, 21, rng()) : lerp(10, 13, rng());
-      const h = hashInt(id++);
-      arr.push({
-        ang: Math.PI / 2 + ((i + 0.5) / 10 - 0.5) * TAU * 0.85 + (rng() - 0.5) * 0.3,
-        r: treeConeRadius(y) - size * 0.35,
-        y,
-        size,
-        colorIdx: band === 2 ? 0 : (i % 2),     // small ones all red; big/medium alternate red/gold
-        hash: h / 4294967295,
-        seed: h,
-        rate: 20
-      });
-    }
-    return arr;
-  })();
-
-  // Red berry clusters: tiny grouped red glyphs scattered sparsely
-  const treeBerrySamples = (() => {
-    const arr = [];
-    const rng = mulberry32(1226);
-    let id = 96500;
-    for (let c = 0; c < 4; c++) {
-      const cy = lerp(-238, 170, (c + 0.5) / 4) + (rng() - 0.5) * 34;
-      const cAng = Math.PI / 2 + (rng() - 0.5) * Math.PI * 1.3;   // front-biased
-      const cR = treeConeRadius(cy) + 1;
-      for (let k = 0; k < 12; k++) {
-        const h = hashInt(id++);
-        arr.push({
-          ang: cAng + (rng() - 0.5) * 0.16,
-          r: cR + (rng() - 0.5) * 10,
-          y: cy + (rng() - 0.5) * 30,
-          hash: h / 4294967295,
-          seed: h,
-          rate: 20
-        });
-      }
-    }
-    return arr;
-  })();
-
-  // Five-point star topper, sampled on a grid, two layers for slight thickness
-  const treeStarSamples = (() => {
-    const arr = [];
-    const R = 62, rIn = 26;
-    const poly = [];
-    for (let k = 0; k < 10; k++) {
-      const rad = k % 2 === 0 ? R : rIn;
-      const a = -Math.PI / 2 + (k / 10) * TAU;
-      poly.push([Math.cos(a) * rad, Math.sin(a) * rad]);
-    }
-    function insideStar(px, py) {
-      let inside = false;
-      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const xi = poly[i][0], yi = poly[i][1];
-        const xj = poly[j][0], yj = poly[j][1];
-        if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
-      }
-      return inside;
-    }
-    let id = 98000;
-    for (let gy = -R; gy <= R; gy += 7.5) {
-      for (let gx = -R; gx <= R; gx += 7.5) {
-        if (!insideStar(gx, gy)) continue;
-        for (const z of [-5, 5]) {
-          const h = hashInt(id++);
-          arr.push({ x: gx, y: gy, z, hash: h / 4294967295, seed: h, rate: 20 });
-        }
-      }
-    }
-    return arr;
-  })();
-
-  // Trunk: thick and tapered, clearly visible below the lowest tier
-  const treeTrunkSamples = (() => {
-    const arr = [];
-    let id = 99000;
-    for (let ring = 0; ring < 16; ring++) {
-      const t = ring / 15;
-      const y = lerp(190, 400, t);
-      const r = lerp(40, 60, Math.pow(t, 1.15));
-      for (let c = 0; c < 18; c++) {
-        const h = hashInt(id++);
-        arr.push({ ang: (c / 18) * TAU + ring * 0.31, r, y, hash: h / 4294967295, seed: h, rate: 20 });
-      }
-    }
-    return arr;
-  })();
-
-
-  // Ornament palette (red, gold only); Center well override rotates the pair
-  const TREE_ORNAMENT_HUES = [352, 45];
-  const TREE_ORNAMENT_SATS = [88, 95];
-  function treeOrnamentHue(colorIdx, pCenter) {
-    if (state.centerHueOverride) {
-      return pCenter.h + [0, 52][colorIdx];
-    }
-    return TREE_ORNAMENT_HUES[colorIdx];
-  }
-
-  function drawAscii3DChristmasTree(ctx, tSec, opts = {}) {
-    const pFoliage = getPartColorConfig('petals');
-    const pCenter = getPartColorConfig('center');
-    const pTrunk = getPartColorConfig('stem');
-
-    const tMod = ((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
-    const loopPhase = tMod / LOOP_DURATION;
-    const loopTheta = loopPhase * TAU;
-
-    const useParallax = opts.exportMode ? 0 : ctrl.ptrActive;
-    const zoomFactor = state.zoom / 100;
-
-    // Slow 10s continuous 360-degree ambient orbit + user drag rotation + pointer parallax,
-    // identical motion to the flowers
-    const ambientYaw = loopTheta;
-    const ambientPitch = 0.08 * Math.sin(loopTheta);
-    const totalYaw = ambientYaw + (opts.userYaw !== undefined ? opts.userYaw : ctrl.userYaw) + ctrl.ptrX * 0.24 * useParallax;
-    const totalPitch = clamp(0.18 + ambientPitch + (opts.userPitch !== undefined ? opts.userPitch : ctrl.userPitch) + ctrl.ptrY * 0.16 * useParallax, -1.32, 1.32);
-
-    const cosY = Math.cos(totalYaw);
-    const sinY = Math.sin(totalYaw);
-    const cosP = Math.cos(totalPitch);
-    const sinP = Math.sin(totalPitch);
-
-    // Gentle sway, stronger near the top; subtle breathing scale on the cone
-    const swayX = Math.sin(loopTheta) * 7.0;
-    const swayZ = Math.cos(loopTheta) * 5.0;
-    const breathScale = 1.0 + 0.012 * Math.sin(loopTheta - 0.4);
-
-    const FOV = 960.0 * zoomFactor;
-    const CAM_DIST = 820.0;
-    const SCREEN_CX = W * 0.5 + ctrl.ptrX * 14.0 * useParallax;
-    const SCREEN_CY = 618.0 + ctrl.ptrY * 10.0 * useParallax;
-
-    const lettersOn = state.lettersMode;
-    const wordChars = getLettersStream();
-    const wordLen = wordChars.length;
-
-    let count = 0;
-
-    // Glyph emitter: same projection, top-left lighting and letters mode as push3DPoint
-    function pushTreePoint(wx, wy, wz, nx, ny, nz, baseSize, hue, sat, baseLight, ramp, flickerStep, seed, twoSided, extraGlow, letterIndex) {
-      if (count >= MAX_POINTS) return;
-
-      const swayK = clamp01((405 - wy) / 800);
-      wx += swayX * swayK;
-      wz += swayZ * swayK;
-
-      const x1 = wx * cosY + wz * sinY;
-      const y1 = wy;
-      const z1 = -wx * sinY + wz * cosY;
-
-      const vx = x1;
-      const vy = y1 * cosP - z1 * sinP;
-      const vz = y1 * sinP + z1 * cosP;
-
-      const depth = CAM_DIST - vz;
-      if (depth < 140) return;
-
-      const persp = FOV / depth;
-      const sx = SCREEN_CX + vx * persp;
-      const sy = SCREEN_CY + vy * persp;
-      if (sx < -2400 || sx > W + 2400 || sy < -2400 || sy > H + 2400) return;
-
-      const nx1 = nx * cosY + nz * sinY;
-      const ny1 = ny;
-      const nz1 = -nx * sinY + nz * cosY;
-
-      let vnx = nx1;
-      let vny = ny1 * cosP - nz1 * sinP;
-      let vnz = ny1 * sinP + nz1 * cosP;
-
-      const nLen = Math.hypot(vnx, vny, vnz) || 1.0;
-      vnx /= nLen;
-      vny /= nLen;
-      vnz /= nLen;
-
-      let backDim = 1.0;
-      if (twoSided && vnz < 0) {
-        vnx = -vnx;
-        vny = -vny;
-        vnz = -vnz;
-        backDim = 0.78;
-      }
-
-      const rawDot = vnx * LX + vny * LY + vnz * LZ;
-      const diffuse = clamp01((rawDot + 0.32) / 1.32);
-      const spec = Math.pow(clamp01(rawDot), 5.0) * 0.24;
-      const depthNorm = clamp01((vz + 250.0) / 500.0);
-
-      const lit = clamp01((0.24 + 0.76 * diffuse + spec) * backDim);
-      const totalBright = clamp01(lit * (0.72 + 0.34 * depthNorm) + extraGlow);
-
-      let glyph;
-      if (lettersOn) {
-        glyph = wordChars[(letterIndex + (flickerStep % 2)) % wordLen];
-      } else {
-        const rampMax = ramp.length - 1;
-        const baseIdx = Math.floor(totalBright * rampMax);
-        const jitter = ((flickerStep + (seed & 3)) % 3) - 1;
-        glyph = ramp[clamp(baseIdx + jitter, 0, rampMax)];
-      }
-
-      const sizeBoost = lettersOn ? (0.88 + 0.26 * totalBright) : 1.0;
-      const fontSize = clamp(Math.round(baseSize * sizeBoost * persp), 7, 42);
-
-      const l = clamp(baseLight * (0.42 + 0.94 * lit) * (0.80 + 0.25 * depthNorm) + spec * 26.0 + extraGlow * 28.0, 10, 96);
-      const s = clamp(sat * (0.84 + 0.22 * depthNorm) - spec * 16.0, 8, 100);
-      const alpha = clamp(0.56 + 0.44 * depthNorm, 0.48, 1.0);
-
-      const pt = pool[count++];
-      pt.sx = sx;
-      pt.sy = sy;
-      pt.z = vz;
-      pt.size = fontSize;
-      pt.glyph = glyph;
-      pt.color = `hsla(${((hue % 360) + 360) % 360 | 0},${s | 0}%,${l | 0}%,${alpha.toFixed(2)})`;
-    }
-
-    // --- A. Layered pine foliage ---
-    for (let i = 0; i < treeFoliageSamples.length; i++) {
-      const s = treeFoliageSamples[i];
-      const cosA = Math.cos(s.ang);
-      const sinA = Math.sin(s.ang);
-      const r = s.r * breathScale;
-      const flickerStep = Math.floor(loopPhase * s.rate + s.hash * s.rate) % s.rate;
-      const hue = pFoliage.h + lerp(-7, 7, s.hash);
-      // Strong tier shading: top rows dark in the shadow under the skirt
-      // above, rim tips light where they catch the light. The dark band at
-      // the top of each tier is the shadow line that separates the tiers.
-      const shadowBand = s.v < 0.25 ? -9 * (1 - s.v / 0.25) : 0;
-      const baseL = clamp(pFoliage.baseL + lerp(-18, 15, Math.pow(s.v, 1.4)) + shadowBand + (s.hash - 0.5) * 6, 12, 84);
-      pushTreePoint(
-        r * cosA, s.y, r * sinA,
-        cosA, lerp(-0.75, 0.30, s.v * s.v), sinA,
-        13.5, hue, pFoliage.s, baseL,
-        LEAF_RAMP, flickerStep, s.seed, true, 0.0, i
-      );
-    }
-
-    // --- B. Bauble ornaments (big glossy glyph spheres, red and gold) ---
-    for (let i = 0; i < treeOrnamentSamples.length; i++) {
-      const s = treeOrnamentSamples[i];
-      const cosA = Math.cos(s.ang);
-      const sinA = Math.sin(s.ang);
-      const r = s.r * breathScale;
-      const cx = r * cosA, cy = s.y, cz = r * sinA;
-      // Tangent basis on the cone surface
-      const tx = -sinA, tz = cosA;
-      const hue = treeOrnamentHue(s.colorIdx, pCenter);
-      const sat = TREE_ORNAMENT_SATS[s.colorIdx];
-      const flickerStep = Math.floor(loopPhase * s.rate + s.hash * s.rate) % s.rate;
-      // Sphere of glyphs: front center + inner ring + outer ring.
-      // Upper-left points get a bright glossy highlight like the reference.
-      for (let k = 0; k < 17; k++) {
-        let off, a, proud;
-        if (k === 0) { off = 0; a = 0; proud = s.size * 0.52; }
-        else if (k <= 6) { off = s.size * 0.48; a = ((k - 1) / 6) * TAU; proud = s.size * 0.34; }
-        else { off = s.size * 0.88; a = ((k - 7) / 10) * TAU + 0.31; proud = s.size * 0.02; }
-        const ox = tx * Math.cos(a) * off + cosA * proud;
-        const oy = Math.sin(a) * off;
-        const oz = tz * Math.cos(a) * off + sinA * proud;
-        const gloss = (oy < -s.size * 0.25 && Math.cos(a) < 0.2) ? 0.55 : 0.12;
-        pushTreePoint(
-          cx + ox, cy + oy, cz + oz,
-          cosA, -0.25, sinA,
-          15.5, hue, sat, gloss > 0.2 ? 76 : 56,
-          DISC_RAMP, flickerStep, s.seed + k, false, gloss, i * 17 + k
-        );
-      }
-    }
-
-    // --- C. Red berry clusters ---
-    for (let i = 0; i < treeBerrySamples.length; i++) {
-      const s = treeBerrySamples[i];
-      const cosA = Math.cos(s.ang);
-      const sinA = Math.sin(s.ang);
-      const r = s.r * breathScale;
-      const flickerStep = Math.floor(loopPhase * s.rate + s.hash * s.rate) % s.rate;
-      pushTreePoint(
-        r * cosA, s.y, r * sinA,
-        cosA, -0.2, sinA,
-        9.0, 352, 85, 50,
-        DISC_RAMP, flickerStep, s.seed, false, 0.16, i + 11
-      );
-    }
-
-    // --- D. Glowing star topper (tap re-bloom boosts the glow) ---
-    const starGlow = 0.30 + 0.16 * Math.sin(tSec * 2.4) + (opts.frozenBloom ? 0 : rebloom.amount * 0.35);
-    const starY = -386 + Math.sin(loopTheta) * 3.0;
-    for (let i = 0; i < treeStarSamples.length; i++) {
-      const s = treeStarSamples[i];
-      const flickerStep = Math.floor(loopPhase * s.rate + s.hash * s.rate) % s.rate;
-      pushTreePoint(
-        s.x, starY + s.y, s.z,
-        0, 0, s.z >= 0 ? 1 : -1,
-        14.5, 45, 95, 62,
-        DISC_RAMP, flickerStep, s.seed, true, starGlow, i + 3
-      );
-    }
-
-    // --- E. Trunk ---
-    for (let i = 0; i < treeTrunkSamples.length; i++) {
-      const s = treeTrunkSamples[i];
-      const cosA = Math.cos(s.ang);
-      const sinA = Math.sin(s.ang);
-      const flickerStep = Math.floor(loopPhase * s.rate + s.hash * s.rate) % s.rate;
-      pushTreePoint(
-        s.r * cosA, s.y, s.r * sinA,
-        cosA, 0, sinA,
-        13.5, pTrunk.h, pTrunk.s, pTrunk.baseL,
-        STEM_RAMP, flickerStep, s.seed, false, 0.0, i + 5
-      );
-    }
-
-
-    // Painter's Algorithm depth-sort far-to-near (ascending z), same as flowers
-    const active = pool.slice(0, count);
-    active.sort((a, b) => a.z - b.z);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    let lastFontSize = -1;
     for (let i = 0; i < count; i++) {
       const pt = active[i];
       if (pt.size !== lastFontSize) {
@@ -3432,7 +3028,6 @@
     ctx.scale(sc, sc);
     ctx.translate(-W * 0.5, -H * 0.5);
     if (state.object === 'text3d') drawExtrudedText3D(ctx, tSec, opts);
-    else if (state.object === 'christmas-tree') drawAscii3DChristmasTree(ctx, tSec, opts);
     else drawAscii3DFlower(ctx, tSec, opts);
     ctx.restore();
   }
@@ -3458,7 +3053,7 @@
   }
 
   // =========================================================================
-  // UNIFIED INTERACTION: DRAG 3D ROTATE (FLOWERS & TEXT 3D), TAP RE-BLOOM/PULSE, PARALLAX, PINCH/WHEEL ZOOM
+  // UNIFIED INTERACTION: DRAG 3D ROTATE (FLOWERS & TEXT 3D), TAP BLOOM TOGGLE/PULSE, PARALLAX, PINCH/WHEEL ZOOM
   // =========================================================================
 
   const ctrl = {
@@ -3481,18 +3076,31 @@
     pulseActive: false
   };
 
-  // v5: 5-second graceful re-bloom envelope
-  const rebloom = {
-    active: false,
+  // Tap-toggle bloom: tap once to bloom open, tap again to fold back to bud.
+  // The chosen state persists (ambient orbit/sway/breathing keep running, but
+  // nothing auto-opens or auto-closes the flower). Tapping mid-transition
+  // reverses smoothly from the current amount, so there is never a jump cut.
+  const BLOOM_FULL_DURATION = 2.4; // seconds for a full bud <-> bloom travel
+  const bloom = {
+    open: false,     // chosen state: false = bud, true = fully bloomed
+    amount: 0,       // current eased openness 0..1 (what the petals use)
+    from: 0,         // amount at the start of the current transition
+    to: 0,           // transition target (0 or 1)
     elapsed: 0,
-    duration: 5.0,
-    amount: 0,
+    duration: 0,
+    active: false,
     wavePos: -1
   };
 
-  function triggerRebloom() {
-    rebloom.active = true;
-    rebloom.elapsed = 0;
+  function toggleBloom() {
+    bloom.open = !bloom.open;
+    bloom.from = bloom.amount;
+    bloom.to = bloom.open ? 1 : 0;
+    bloom.elapsed = 0;
+    // Travel time scales with the remaining distance, with a floor so a
+    // quick double-tap still eases instead of snapping.
+    bloom.duration = Math.max(0.6, BLOOM_FULL_DURATION * Math.abs(bloom.to - bloom.from));
+    bloom.active = true;
   }
 
   function triggerPulse() {
@@ -3505,10 +3113,13 @@
   let dragLastY = 0;
   let dragLastTime = 0;
   let dragDist = 0;
+  let pressStartTime = 0;  // for tap-vs-drag: a tap is short and barely moves
+  let pressStartX = 0;
+  let pressStartY = 0;
 
   // Flexible drag feel: a little more travel per pixel, timestamp-normalized
   // velocity for reliable inertia, and a soft pitch boundary (resistance
-  // ramps up instead of a hard wall) for flowers and the Christmas Tree.
+  // ramps up instead of a hard wall) for flowers.
   const DRAG_YAW_SENS = 0.0115;    // rad per design-space px (was 0.0095)
   const DRAG_PITCH_SENS = 0.0090;  // rad per design-space px (was 0.0075)
   const DRAG_PITCH_SOFT = 0.95;    // full-speed pitch range
@@ -3562,6 +3173,9 @@
       dragLastY = p.cy;
       dragLastTime = performance.now();
       dragDist = 0;
+      pressStartTime = performance.now();
+      pressStartX = e.clientX;
+      pressStartY = e.clientY;
       ctrl.velYaw = 0;
       ctrl.velPitch = 0;
       ctrl.textVelYaw = 0;
@@ -3623,10 +3237,16 @@
     }
   });
 
-  function releasePointer(e) {
-    if (pointers.size === 1 && pointers.has(e.pointerId) && dragDist < 12) {
+  function releasePointer(e, cancelled) {
+    // Tap = single pointer, released (not cancelled), short press, minimal
+    // movement. Dragging to rotate (or a long press) never toggles the bloom.
+    const pressMs = performance.now() - pressStartTime;
+    const pressMove = Math.hypot(e.clientX - pressStartX, e.clientY - pressStartY);
+    const isTap = !cancelled && pointers.size === 1 && pointers.has(e.pointerId) &&
+                  dragDist < 12 && pressMove < 10 && pressMs < 500;
+    if (isTap) {
       if (state.object === 'text3d') triggerPulse();
-      else triggerRebloom();
+      else toggleBloom();
     }
     pointers.delete(e.pointerId);
     if (pointers.size === 0) {
@@ -3638,8 +3258,8 @@
     }
   }
 
-  artCanvas.addEventListener('pointerup', releasePointer);
-  artCanvas.addEventListener('pointercancel', releasePointer);
+  artCanvas.addEventListener('pointerup', (e) => releasePointer(e, false));
+  artCanvas.addEventListener('pointercancel', (e) => releasePointer(e, true));
   artCanvas.addEventListener('pointerleave', () => {
     if (!ctrl.dragging) ctrl.ptrActiveTarget = 0;
   });
@@ -4115,6 +3735,7 @@
       exportMode: true,
       loopMode: true,
       frozenBloom: true,
+      bloomAmount: bloom.to, // record the chosen state (bud or bloomed), constant = seamless
       userYaw: ctrl.userYaw,
       userPitch: ctrl.userPitch
     };
@@ -4159,9 +3780,9 @@
     })();
   });
 
-  // Bee toggle (flowers only; hidden for Text 3D and Christmas Tree)
+  // Bee toggle (flowers only; hidden for Text 3D)
   function syncBeeUi() {
-    beeToggleRow.classList.toggle('is-hidden', state.object === 'text3d' || state.object === 'christmas-tree');
+    beeToggleRow.classList.toggle('is-hidden', state.object === 'text3d');
   }
   beeToggle.addEventListener('change', () => {
     state.bee = beeToggle.checked;
@@ -4212,21 +3833,19 @@
     ctrl.ptrY = lerp(ctrl.ptrY, ctrl.ptrTargetY, pAlpha);
     ctrl.ptrActive = lerp(ctrl.ptrActive, ctrl.ptrActiveTarget, aAlpha);
 
-    // 5-second serene re-bloom envelope
-    if (rebloom.active) {
-      rebloom.elapsed += cdt;
-      if (rebloom.elapsed >= rebloom.duration) {
-        rebloom.active = false;
-        rebloom.elapsed = 0;
-        rebloom.amount = 0;
-        rebloom.wavePos = -1;
-      } else {
-        const u = rebloom.elapsed / rebloom.duration; // 0..1 across 5 seconds
-        // Calm unfurl (0..0.30), full open hold (0.30..0.46), gentle fold back to bud (0.46..1.0)
-        const openIn = smoothstep(0.0, 0.30, u);
-        const foldBack = 1.0 - smoothstep(0.46, 1.0, u);
-        rebloom.amount = openIn * foldBack;
-        rebloom.wavePos = u < 0.60 ? (u / 0.60) * 1.35 : -1;
+    // Tap-toggle bloom transition: smootherstep ease from the amount at tap
+    // time to the chosen state, then hold there until the next tap.
+    if (bloom.active) {
+      bloom.elapsed += cdt;
+      const u = clamp01(bloom.elapsed / bloom.duration);
+      const eased = u * u * u * (u * (u * 6 - 15) + 10); // smootherstep
+      bloom.amount = lerp(bloom.from, bloom.to, eased);
+      // Soft glow wave travels base -> tip while opening only.
+      bloom.wavePos = (bloom.to === 1 && u < 1) ? -0.1 + bloom.amount * 1.45 : -1;
+      if (u >= 1) {
+        bloom.active = false;
+        bloom.amount = bloom.to;
+        bloom.wavePos = -1;
       }
     }
 
