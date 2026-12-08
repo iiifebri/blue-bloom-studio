@@ -3437,11 +3437,23 @@
     ctx.restore();
   }
 
+  // Responsive HUD size: 12px on desktop (smaller viewport side >= 720 CSS px),
+  // scaling down with sqrt(smaller side / 720) on phones (390px wide -> ~8.8px),
+  // floored at 8.5px so it stays readable. Padding/line-height derive from hudPx
+  // in drawHud, so they scale along. Exports render at a larger canvas size but
+  // the same aspect, so multiplying by (cw / view.cssW) keeps the HUD at the same
+  // proportion of the artwork as on screen, at any export resolution.
+  function hudFontPx(cw) {
+    const minCss = Math.min(view.cssW, view.cssH);
+    const hudCss = Math.max(8.5, Math.min(12, 12 * Math.sqrt(minCss / 720)));
+    return hudCss * (cw / view.cssW);
+  }
+
   // Full artwork: background + object + HUD (never the panel)
   function renderScene(ctx, cw, ch, tSec, opts) {
     drawBackground(ctx, cw, ch);
     drawObjectFitted(ctx, cw, ch, tSec, opts);
-    drawHud(ctx, cw, ch, 12 * (cw / view.cssW));
+    drawHud(ctx, cw, ch, hudFontPx(cw));
   }
 
   // =========================================================================
