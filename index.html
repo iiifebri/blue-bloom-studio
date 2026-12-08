@@ -2966,8 +2966,42 @@
     }
   }
 
+  // HUD decode scramble: letters cycle through random ASCII glyphs and lock
+  // in left to right into the real text. Runs on load and again for any line
+  // whose content changes (subject, background, custom text). Exports pass
+  // settled=true so PNG/video always show readable text.
+  const HUD_REDUCED_MOTION = window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const HUD_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#@$%&/\\<>*+=';
+  const hudScramble = new Map(); // key -> { text, start }
+
+  function scrambleLine(key, text, staggerIdx) {
+    if (HUD_REDUCED_MOTION) return text;
+    const now = performance.now();
+    let entry = hudScramble.get(key);
+    if (!entry || entry.text !== text) {
+      entry = { text, start: now + staggerIdx * 60 };
+      hudScramble.set(key, entry);
+    }
+    const duration = Math.min(1400, 650 + text.length * 30);
+    const p = (now - entry.start) / duration;
+    if (p >= 1) return text;
+    if (p <= 0) {
+      // Waiting for its stagger slot: full scramble
+    }
+    const locked = Math.max(0, Math.floor(Math.max(0, p) * text.length));
+    const bucket = Math.floor(now / 45);
+    let out = '';
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (i < locked || ch === ' ' || ch === ':' || ch === '/') out += ch;
+      else out += HUD_GLYPHS[(bucket * 31 + i * 17 + staggerIdx * 7) % HUD_GLYPHS.length];
+    }
+    return out;
+  }
+
   // HUD anchored to the real canvas corners; hudPx = font size in canvas pixels
-  function drawHud(ctx, cw, ch, hudPx) {
+  function drawHud(ctx, cw, ch, hudPx, settled) {
     const lightBg = isLightBackground();
     const hudColor = lightBg ? '#1c2b4a' : '#ffffff';
 
@@ -3005,18 +3039,25 @@
       ctx.shadowBlur = hudPx * 0.3;
     }
 
+    // Plain corner lines like the original HUD, with the decode scramble
+    // applied per line while it settles (exports pass settled=true).
+    const shownLeft = settled ? leftLines : leftLines.map((l, i) =>
+      scrambleLine('left' + i, l, i));
+    const shownRight = settled ? rightLines : rightLines.map((l, i) =>
+      scrambleLine('right' + i, l, i + 4));
+
     const mx = hudPx * 2.0;
     const my = hudPx * 2.3;
     const lh = hudPx * 1.55;
 
     ctx.textAlign = 'left';
-    for (let i = 0; i < leftLines.length; i++) {
-      ctx.fillText(leftLines[i], mx, my + i * lh);
+    for (let i = 0; i < shownLeft.length; i++) {
+      ctx.fillText(shownLeft[i], mx, my + i * lh);
     }
 
     ctx.textAlign = 'right';
-    for (let i = 0; i < rightLines.length; i++) {
-      ctx.fillText(rightLines[i], cw - mx, my + i * lh);
+    for (let i = 0; i < shownRight.length; i++) {
+      ctx.fillText(shownRight[i], cw - mx, my + i * lh);
     }
     ctx.restore();
   }
@@ -3050,7 +3091,7 @@
   function renderScene(ctx, cw, ch, tSec, opts) {
     drawBackground(ctx, cw, ch);
     drawObjectFitted(ctx, cw, ch, tSec, opts);
-    drawHud(ctx, cw, ch, hudFontPx(cw));
+    drawHud(ctx, cw, ch, hudFontPx(cw), Boolean(opts && opts.exportMode));
   }
 
   // =========================================================================
