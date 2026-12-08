@@ -16,7 +16,7 @@
   html, body {
     width: 100%;
     height: 100%;
-    background: #04070f;
+    background: linear-gradient(180deg, #431407, #fb923c, #ffedd5);
     overflow: hidden;
     display: flex;
     align-items: center;
@@ -33,7 +33,7 @@
     height: 100vh;
     height: 100dvh;
     overflow: hidden;
-    background: #020617;
+    background: linear-gradient(180deg, #431407, #fb923c, #ffedd5);
   }
 
   canvas#art {
@@ -702,7 +702,7 @@
             <span class="bg-name">Quiet Blue</span>
           </button>
           <button class="bg-item" type="button" data-bg="sunset">
-            <span class="bg-circle" style="background:linear-gradient(180deg,#3b0764,#db2777,#fbbf24)"></span>
+            <span class="bg-circle" style="background:linear-gradient(180deg,#35315e,#8a557f,#dd8268,#f6cf8f)"></span>
             <span class="bg-name">Sunset</span>
           </button>
           <button class="bg-item" type="button" data-bg="sakura">
@@ -713,11 +713,11 @@
             <span class="bg-circle" style="background:linear-gradient(180deg,#022c22,#34d399,#fef9c3)"></span>
             <span class="bg-name">Mint</span>
           </button>
-          <button class="bg-item active" type="button" data-bg="midnight">
+          <button class="bg-item" type="button" data-bg="midnight">
             <span class="bg-circle" style="background:linear-gradient(180deg,#020617,#1e293b,#0a0d12)"></span>
             <span class="bg-name">Midnight</span>
           </button>
-          <button class="bg-item" type="button" data-bg="peach">
+          <button class="bg-item active" type="button" data-bg="peach">
             <span class="bg-circle" style="background:linear-gradient(180deg,#431407,#fb923c,#ffedd5)"></span>
             <span class="bg-name">Peach</span>
           </button>
@@ -731,9 +731,9 @@
       <!-- 5. FOUR COLOR WELLS (2x2 GRID) -->
       <div class="wells-grid">
         <label class="well">
-          <span class="well-swatch" id="swatchBg" style="background:#1e293b"></span>
+          <span class="well-swatch" id="swatchBg" style="background:#fb923c"></span>
           <span class="well-label">Background</span>
-          <input type="color" id="colorBg" value="#1e293b">
+          <input type="color" id="colorBg" value="#fb923c">
         </label>
         <label class="well">
           <span class="well-swatch" id="swatchPetals" style="background:#3b82f6"></span>
@@ -882,9 +882,14 @@
     },
     'sunset': {
       name: 'SUNSET',
-      stops: ['#3b0764', '#db2777', '#fbbf24'],
-      swatch: '#db2777',
-      glowAlpha: 0.20,
+      // Golden-hour sky: dusky violet -> muted plum -> dusty rose ->
+      // soft coral -> apricot -> warm golden cream. Seven closely
+      // spaced, desaturated stops keep the blend smooth and avoid the
+      // harsh neon purple/pink/yellow banding of the old palette.
+      stops: ['#35315e', '#5f4476', '#8a557f', '#b96878', '#dd8268', '#f0a868', '#f6cf8f'],
+      swatch: '#dd8268',
+      glowAlpha: 0.24,
+      glowRgb: '255, 190, 128',
       lightHud: false
     },
     'sakura': {
@@ -913,6 +918,7 @@
       stops: ['#431407', '#fb923c', '#ffedd5'],
       swatch: '#fb923c',
       glowAlpha: 0.20,
+      glowRgb: '255, 214, 170',
       lightHud: false
     },
     'studio-gray': {
@@ -970,7 +976,7 @@
     object: 'blue-bloom',
     text: 'CREACK',
     lettersMode: false,
-    bgPreset: 'midnight',
+    bgPreset: 'peach',
     customBgHex: null,
     petalsHueOverride: null,
     centerHueOverride: null,
@@ -2910,6 +2916,7 @@
     const sc = viewScaleFor(cw, ch);
     const grad = ctx.createLinearGradient(0, 0, 0, ch);
     let glowAlpha = 0.18;
+    let glowRgb = '255, 255, 255';
     let studioBackdrop = false;
 
     if (state.customBgHex) {
@@ -2927,19 +2934,21 @@
         grad.addColorStop(i / (stops.length - 1), stops[i]);
       }
       glowAlpha = preset.glowAlpha;
+      glowRgb = preset.glowRgb || glowRgb;
       studioBackdrop = Boolean(preset.studio);
     }
 
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, cw, ch);
 
-    // Soft white radial glow behind the object (fitted design space center)
+    // Soft radial glow behind the object (fitted design space center);
+    // warm-tinted on Peach/Sunset, white elsewhere.
     const gcx = cw * 0.5;
     const gcy = ch * 0.5 + (560 - H * 0.5) * sc;
     const rad = ctx.createRadialGradient(gcx, gcy, 14 * sc, gcx, gcy, 460 * sc);
-    rad.addColorStop(0, `rgba(255, 255, 255, ${glowAlpha})`);
-    rad.addColorStop(0.55, `rgba(255, 255, 255, ${(glowAlpha * 0.35).toFixed(3)})`);
-    rad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    rad.addColorStop(0, `rgba(${glowRgb}, ${glowAlpha})`);
+    rad.addColorStop(0.55, `rgba(${glowRgb}, ${(glowAlpha * 0.35).toFixed(3)})`);
+    rad.addColorStop(1, `rgba(${glowRgb}, 0)`);
     ctx.fillStyle = rad;
     ctx.fillRect(0, 0, cw, ch);
 
