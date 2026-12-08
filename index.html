@@ -3040,7 +3040,9 @@
     ctx.fillStyle = hudColor;
     ctx.textBaseline = 'top';
     if (!lightBg) {
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.32)';
+      // HUD text itself is fully opaque; a slightly stronger shadow
+      // keeps the bigger type readable over bright petals.
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
       ctx.shadowBlur = hudPx * 0.3;
     }
 
@@ -3051,8 +3053,11 @@
     const shownRight = settled ? rightLines : rightLines.map((l, i) =>
       scrambleLine('right' + i, l, i + 4));
 
-    const mx = hudPx * 2.0;
-    const my = hudPx * 2.3;
+    // Tighter corner inset than the old 2.0/2.3 multipliers so the
+    // larger type sits closer to the edges and the two blocks keep
+    // a wide gap even at 320px with a long custom subject.
+    const mx = hudPx * 1.5;
+    const my = hudPx * 1.8;
     const lh = hudPx * 1.55;
 
     ctx.textAlign = 'left';
@@ -3079,16 +3084,17 @@
     ctx.restore();
   }
 
-  // Responsive HUD size: 12px on desktop (smaller viewport side >= 720 CSS px),
-  // scaling down steeply with (smaller side / 720)^1.5 on phones
-  // (390px wide -> ~4.8px, about half the previous phone size),
-  // floored at 4.2px. Padding/line-height derive from hudPx
-  // in drawHud, so they scale along. Exports render at a larger canvas size but
-  // the same aspect, so multiplying by (cw / view.cssW) keeps the HUD at the same
-  // proportion of the artwork as on screen, at any export resolution.
+  // Responsive HUD size: 15px on desktop (smaller viewport side >= ~570 CSS px),
+  // scaling down with (smaller side / 720)^1.5 on phones
+  // (390px wide -> ~8.5px, roughly double the old 4.8px that was barely
+  // visible on a phone; 320px -> ~6.3px), floored at 6px.
+  // Padding/line-height derive from hudPx in drawHud, so they scale along.
+  // Exports render at a larger canvas size but the same aspect, so
+  // multiplying by (cw / view.cssW) keeps the HUD at the same proportion
+  // of the artwork as on screen, at any export resolution.
   function hudFontPx(cw) {
     const minCss = Math.min(view.cssW, view.cssH);
-    const hudCss = Math.max(4.2, Math.min(12, 12 * Math.pow(minCss / 720, 1.5)));
+    const hudCss = Math.max(6, Math.min(15, 21.3 * Math.pow(minCss / 720, 1.5)));
     return hudCss * (cw / view.cssW);
   }
 
