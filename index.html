@@ -1361,18 +1361,20 @@
     if (flowerType === 'daisy') {
       // Daisy: 16 thin white petals cupping gently inward at rest, flaring wide open on re-bloom
       const baseA = (k / 16) * TAU - Math.PI * 0.5;
-      const rBase = 34.0;
+      const rBase = 34.0 - 17.0 * fold; // petal ring pulls in tight when budded
       const petalLen = 172.0 + breath * 8.0 + bloomOpen * 28.0;
       const petalMaxW = 22.0 + bloomOpen * 3.0;
 
-      const bend = lerp(0.14, 0.72, fold) - breath * 0.05;
+      // Bud fold as deep as tulip/rose: petals curl up and inward into a
+      // closed bud silhouette instead of staying a shallow cup.
+      const bend = lerp(0.14, 1.14, fold) - breath * 0.05;
       const archA = u * bend * 1.12;
-      const r = rBase + petalLen * (u * Math.cos(archA * 0.58) - 0.06 * fold * u * u * u);
+      const r = rBase + petalLen * (u * Math.cos(archA * lerp(0.58, 0.74, fold)) - 0.17 * fold * u * u * u);
       const wProfile = Math.pow(Math.sin(u * Math.PI), 0.65);
-      const lateral = v * petalMaxW * wProfile;
+      const lateral = v * petalMaxW * wProfile * (1.0 - 0.45 * fold);
 
-      const zLong = petalLen * (Math.sin(archA * 0.70) * (0.56 + 0.14 * fold) - bloomOpen * 0.18 * u * u * u);
-      const zCross = 6.0 * v * v * Math.sin(u * Math.PI);
+      const zLong = petalLen * (Math.sin(archA * lerp(0.70, 0.82, fold)) * (0.56 + 0.30 * fold) - bloomOpen * 0.18 * u * u * u);
+      const zCross = (6.0 + 16.0 * fold) * v * v * Math.sin(u * Math.PI);
       const zLayer = (k % 2 === 0 ? 2.5 : -2.5) * (1.0 - u * 0.4);
 
       const ca = Math.cos(baseA), sa = Math.sin(baseA);
@@ -1386,18 +1388,20 @@
       // Sunflower: 18 pointed yellow petals in 2 alternating rings around big brown center
       const isFront = s.ring === 1;
       const baseA = (k / 9) * TAU - Math.PI * 0.5 + (isFront ? Math.PI / 9 : 0);
-      const rBase = 62.0;
+      const rBase = 62.0 - 31.0 * fold; // petal ring pulls in tight when budded
       const petalLen = (isFront ? 148.0 : 158.0) + breath * 7.0 + bloomOpen * 26.0;
       const petalMaxW = 30.0 + bloomOpen * 4.0;
 
-      const bend = lerp(0.15, 0.70, fold) - breath * 0.05;
+      // Bud fold as deep as tulip/rose: petals curl up and inward into a
+      // closed bud silhouette instead of staying a shallow cup.
+      const bend = lerp(0.15, 1.10, fold) - breath * 0.05;
       const archA = u * bend * 1.10;
-      const r = rBase + petalLen * (u * Math.cos(archA * 0.56) - 0.06 * fold * u * u * u);
+      const r = rBase + petalLen * (u * Math.cos(archA * lerp(0.56, 0.72, fold)) - 0.17 * fold * u * u * u);
       const wProfile = Math.pow(Math.sin(u * Math.PI), 0.72) * (1.0 - 0.16 * u);
-      const lateral = v * petalMaxW * wProfile;
+      const lateral = v * petalMaxW * wProfile * (1.0 - 0.45 * fold);
 
-      const zLong = petalLen * (Math.sin(archA * 0.68) * (0.54 + 0.14 * fold) - bloomOpen * 0.17 * u * u * u);
-      const zCross = 8.0 * v * v * Math.sin(u * Math.PI);
+      const zLong = petalLen * (Math.sin(archA * lerp(0.68, 0.80, fold)) * (0.54 + 0.30 * fold) - bloomOpen * 0.17 * u * u * u);
+      const zCross = (8.0 + 14.0 * fold) * v * v * Math.sin(u * Math.PI);
       const zLayer = isFront ? 5.0 : -5.0;
 
       const ca = Math.cos(baseA), sa = Math.sin(baseA);
@@ -1978,9 +1982,12 @@
     }
 
     // --- B. 3D Domed Central Disc ---
+    // Daisy/sunflower centers tuck away inside the closed bud and only
+    // reach full size once bloomed, so the bud reads as one tight silhouette.
+    const discFold = 1.0 - bloomOpen;
     const discR =
-      flowerType === 'sunflower' ? (76.0 + breath * 2.0 + bloomOpen * 4.0) :
-      flowerType === 'daisy'     ? (52.0 + breath * 1.6 + bloomOpen * 3.0) :
+      flowerType === 'sunflower' ? (76.0 + breath * 2.0 + bloomOpen * 4.0) * (1.0 - 0.60 * discFold) :
+      flowerType === 'daisy'     ? (52.0 + breath * 1.6 + bloomOpen * 3.0) * (1.0 - 0.58 * discFold) :
       flowerType === 'tulip'     ? (28.0 + breath * 1.0) :
       flowerType === 'rose'      ? (42.0 + breath * 1.4) :
                                    (55.0 + breath * 1.8 + bloomOpen * 4.0);
@@ -2673,13 +2680,13 @@
       ? (1.0 + Math.sin(loopTh * 2.0) * 0.018)
       : (useLiveMotion ? (1.0 + Math.sin(tSec * 1.45) * 0.018 + pulseScale) : 1.0);
 
-    // Gentle breathing sway + default angled pose (-0.50 yaw, +0.17 pitch) + clamped drag rotation (±0.90 yaw, ±0.50 pitch)
+    // Gentle breathing sway + default angled pose (-0.50 yaw, +0.17 pitch) + drag rotation (unlimited 360 yaw, ±0.50 pitch)
     const ambientYaw = loopMode ? Math.sin(loopTh) * 0.16 : (useLiveMotion ? Math.sin(tSec * 0.95) * 0.045 : 0);
     const ambientPitch = loopMode ? Math.cos(loopTh) * 0.03 : (useLiveMotion ? Math.cos(tSec * 1.15) * 0.020 : 0);
     const parallaxYaw = liveInput ? ctrl.ptrX * 0.10 * ctrl.ptrActive : 0;
     const parallaxPitch = liveInput ? ctrl.ptrY * 0.06 * ctrl.ptrActive : 0;
 
-    const totalYaw = clamp(-0.50 + ctrl.textYaw + ambientYaw + parallaxYaw, -0.92, 0.92);
+    const totalYaw = -0.50 + ctrl.textYaw + ambientYaw + parallaxYaw; // full 360 rotation
     const totalPitch = clamp(0.17 + ctrl.textPitch + ambientPitch + parallaxPitch, -0.52, 0.52);
 
     const cosY = Math.cos(totalYaw);
@@ -3138,11 +3145,14 @@
     pulseActive: false
   };
 
-  // Tap-toggle bloom: tap once to bloom open, tap again to fold back to bud.
-  // The chosen state persists (ambient orbit/sway/breathing keep running, but
-  // nothing auto-opens or auto-closes the flower). Tapping mid-transition
-  // reverses smoothly from the current amount, so there is never a jump cut.
+  // Tap-toggle bloom with auto-close: tap once to bloom open; once fully
+  // open it holds for BLOOM_HOLD_SECONDS, then folds back to bud by itself.
+  // Tapping while open closes immediately; tapping while closing reopens
+  // and restarts the hold timer. Mid-transition taps reverse smoothly from
+  // the current amount, so there is never a jump cut. Drag rotation is
+  // independent and never fights the timer.
   const BLOOM_FULL_DURATION = 2.4; // seconds for a full bud <-> bloom travel
+  const BLOOM_HOLD_SECONDS = 4.0;  // fully-open hold before auto-close
   const bloom = {
     open: false,     // chosen state: false = bud, true = fully bloomed
     amount: 0,       // current eased openness 0..1 (what the petals use)
@@ -3151,18 +3161,24 @@
     elapsed: 0,
     duration: 0,
     active: false,
+    holdTimer: 0,    // counts down while fully open; auto-close at zero
     wavePos: -1
   };
 
-  function toggleBloom() {
-    bloom.open = !bloom.open;
+  function startBloomTransition(open) {
+    bloom.open = open;
     bloom.from = bloom.amount;
-    bloom.to = bloom.open ? 1 : 0;
+    bloom.to = open ? 1 : 0;
     bloom.elapsed = 0;
+    bloom.holdTimer = 0;
     // Travel time scales with the remaining distance, with a floor so a
     // quick double-tap still eases instead of snapping.
     bloom.duration = Math.max(0.6, BLOOM_FULL_DURATION * Math.abs(bloom.to - bloom.from));
     bloom.active = true;
+  }
+
+  function toggleBloom() {
+    startBloomTransition(!bloom.open);
   }
 
   function triggerPulse() {
@@ -3273,12 +3289,13 @@
       const velAlpha = 1.0 - Math.exp(-dragDt * 18.0);
 
       if (state.object === 'text3d') {
-        // Rotate 3D pillow text with clamped yaw (±0.90 rad around 0) and pitch (±0.50 rad around 0)
+        // Rotate 3D pillow text: yaw unlimited (full 360 turns either way),
+        // pitch softly bounded (±0.50 rad around 0) so it never flips over.
         const dYaw = dx * DRAG_YAW_SENS;
         const dPitch = dy * DRAG_PITCH_SENS;
-        const nextYaw = clamp(ctrl.textYaw + dYaw, -0.40, 1.40);
+        const nextYaw = ctrl.textYaw + dYaw;
         const nextPitch = clamp(ctrl.textPitch + dPitch, -0.67, 0.33);
-        ctrl.textVelYaw = (nextYaw === ctrl.textYaw) ? 0 : lerp(ctrl.textVelYaw, clamp(dYaw / dragDt, -7.0, 7.0), velAlpha);
+        ctrl.textVelYaw = lerp(ctrl.textVelYaw, clamp(dYaw / dragDt, -7.0, 7.0), velAlpha);
         ctrl.textVelPitch = (nextPitch === ctrl.textPitch) ? 0 : lerp(ctrl.textVelPitch, clamp(dPitch / dragDt, -5.0, 5.0), velAlpha);
         ctrl.textYaw = nextYaw;
         ctrl.textPitch = nextPitch;
@@ -3955,9 +3972,9 @@
       if (Math.abs(ctrl.velYaw) < 0.02) ctrl.velYaw = 0;
       if (Math.abs(ctrl.velPitch) < 0.02) ctrl.velPitch = 0;
 
-      const nextTextYaw = clamp(ctrl.textYaw + ctrl.textVelYaw * cdt, -0.40, 1.40);
+      const nextTextYaw = ctrl.textYaw + ctrl.textVelYaw * cdt; // unlimited 360 yaw
       const nextTextPitch = clamp(ctrl.textPitch + ctrl.textVelPitch * cdt, -0.67, 0.33);
-      ctrl.textVelYaw = (nextTextYaw === ctrl.textYaw) ? 0 : ctrl.textVelYaw * textDecay;
+      ctrl.textVelYaw *= textDecay;
       ctrl.textVelPitch = (nextTextPitch === ctrl.textPitch) ? 0 : ctrl.textVelPitch * textDecay;
       if (Math.abs(ctrl.textVelYaw) < 0.02) ctrl.textVelYaw = 0;
       if (Math.abs(ctrl.textVelPitch) < 0.02) ctrl.textVelPitch = 0;
@@ -3971,8 +3988,9 @@
     ctrl.ptrY = lerp(ctrl.ptrY, ctrl.ptrTargetY, pAlpha);
     ctrl.ptrActive = lerp(ctrl.ptrActive, ctrl.ptrActiveTarget, aAlpha);
 
-    // Tap-toggle bloom transition: smootherstep ease from the amount at tap
-    // time to the chosen state, then hold there until the next tap.
+    // Bloom transition: smootherstep ease from the amount at tap time to
+    // the chosen state. Once fully open, hold 4 seconds, then auto-close
+    // smoothly back to bud (same ease, no jump cut).
     if (bloom.active) {
       bloom.elapsed += cdt;
       const u = clamp01(bloom.elapsed / bloom.duration);
@@ -3984,7 +4002,11 @@
         bloom.active = false;
         bloom.amount = bloom.to;
         bloom.wavePos = -1;
+        if (bloom.open) bloom.holdTimer = BLOOM_HOLD_SECONDS;
       }
+    } else if (bloom.open && bloom.amount >= 1) {
+      bloom.holdTimer -= cdt;
+      if (bloom.holdTimer <= 0) startBloomTransition(false);
     }
 
     if (ctrl.pulseActive) {
