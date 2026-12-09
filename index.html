@@ -104,7 +104,7 @@
     margin: 0 auto;
     width: min(calc(100% - 20px), 520px);
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-    max-height: calc(100% - 24px - env(safe-area-inset-bottom, 0px));
+    max-height: min(58dvh, calc(100% - 24px - env(safe-area-inset-bottom, 0px)));
     display: flex;
     flex-direction: column;
     backdrop-filter: blur(26px) saturate(170%);
@@ -180,9 +180,13 @@
   }
 
   .sheet-body {
+    min-height: 0;
     padding: 0 16px 16px;
     overflow-y: auto;
     overflow-x: hidden;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
     display: flex;
     flex-direction: column;
     gap: 11px;
@@ -804,6 +808,16 @@
   const view = { cssW: 720, cssH: 1280, VW: 720, VH: 1280, dpr: 1 };
   function viewScaleFor(cw, ch) {
     return Math.min(cw / W, ch / H);
+  }
+
+  // Live-preview-only panel accommodation: while the control sheet is open,
+  // the object lifts/scales into the free area above it. This never changes
+  // state.zoom and is bypassed for every export (opts.exportMode).
+  const panelPreview = { amount: 0, target: 0, sheetFraction: 0.58 };
+  function panelTopCanvasY(ch, amount) {
+    const a = amount === undefined ? panelPreview.amount : amount;
+    const bottomOffset = 10 * (ch / Math.max(1, view.cssH));
+    return ch - (panelPreview.sheetFraction * ch + bottomOffset) * a;
   }
   function layoutCanvas() {
     const cssW = Math.max(120, window.innerWidth || 720);
@@ -3055,15 +3069,83 @@
     ctx.restore();
   }
 
-  // Draw the active object into the fitted + centered 720x1280 design space of any canvas
+  // Draw the active object into the fitted + centered 720x1280 design space of any canvas.
+  // On the live canvas only, opening the panel smoothly lifts and scales the
+  // object into the area above the sheet; exports keep the full-frame layout.
   function drawObjectFitted(ctx, cw, ch, tSec, opts) {
     const sc = viewScaleFor(cw, ch);
     ctx.save();
     ctx.translate(cw * 0.5, ch * 0.5);
     ctx.scale(sc, sc);
     ctx.translate(-W * 0.5, -H * 0.5);
+
+    const livePreview = !(opts && opts.exportMode);
+    if (livePreview && panelPreview.amount > 0.001) {
+      const a = panelPreview.amount;
+      const eased = a * a * a * (a * (a * 6 - 15) + 10); // smootherstep
+      const isText = state.object === 'text3d';
+      // Visible subject bounds in design space. The flower stem continues
+      // past the bottom in the full-frame composition, so fit the bloom,
+      // leaves and the stem section that reads as the whole subject.
+      const boundsTop = isText ? 285 : 210;
+      const boundsBottom = isText ? 795 : 1120;
+      const boundsCenter = (boundsTop + boundsBottom) * 0.5;
+      const boundsHeight = boundsBottom - boundsTop;
+      const pxPerCss = cw / Math.max(1, view.cssW);
+      const freeTop = 62 * pxPerCss;
+      const freeBottom = panelTopCanvasY(ch, 1) - 38 * pxPerCss;
+      const freeHeight = Math.max(80 * pxPerCss, freeBottom - freeTop);
+      const zoomAdjust = Math.sqrt(Math.max(0.5, state.zoom / 100));
+      const targetScale = clamp(freeHeight / (boundsHeight * sc * zoomAdjust), 0.34, 0.92);
+      const scaleNow = lerp(1, targetScale, eased);
+      // Convert the free-area center from canvas pixels back to design Y.
+      const freeCenterDesign = H * 0.5 + (((freeTop + freeBottom) * 0.5) - ch * 0.5) / sc;
+      const centerNow = lerp(boundsCenter, freeCenterDesign, eased);
+      ctx.translate(W * 0.5, centerNow);
+      ctx.scale(scaleNow, scaleNow);
+      ctx.translate(-W * 0.5, -boundsCenter);
+    }
+
     if (state.object === 'text3d') drawExtrudedText3D(ctx, tSec, opts);
     else drawAscii3DFlower(ctx, tSec, opts);
+    ctx.restore();
+  }
+
+  // Small live-only reminder of the real zoom while the panel preview is
+  // temporarily scaled down. Drawn above the sheet, never exported.
+  function drawPanelZoomLabel(ctx, cw, ch) {
+    if (panelPreview.amount <= 0.02) return;
+    const pxPerCss = cw / Math.max(1, view.cssW);
+    const label = `ZOOM ${Math.round(state.zoom)}%`;
+    const fontPx = 11 * pxPerCss;
+    ctx.save();
+    ctx.globalAlpha = clamp01(panelPreview.amount);
+    ctx.font = `700 ${fontPx.toFixed(1)}px "Courier New", Courier, monospace`;
+    const textW = ctx.measureText(label).width;
+    const padX = 10 * pxPerCss;
+    const boxW = textW + padX * 2;
+    const boxH = 24 * pxPerCss;
+    const x = cw - 14 * pxPerCss - boxW;
+    const y = panelTopCanvasY(ch, 1) - 10 * pxPerCss - boxH;
+    const r = boxH * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + boxW - r, y);
+    ctx.arc(x + boxW - r, y + r, r, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.lineTo(x + r, y + boxH);
+    ctx.arc(x + r, y + r, r, Math.PI * 0.5, Math.PI * 1.5);
+    ctx.closePath();
+    ctx.fillStyle = isLightBackground() ? 'rgba(15, 23, 42, 0.42)' : 'rgba(255, 255, 255, 0.18)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+    ctx.lineWidth = Math.max(1, pxPerCss);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+    ctx.shadowBlur = 3 * pxPerCss;
+    ctx.fillText(label, x + boxW * 0.5, y + boxH * 0.52);
     ctx.restore();
   }
 
@@ -3085,6 +3167,7 @@
   function renderScene(ctx, cw, ch, tSec, opts) {
     drawBackground(ctx, cw, ch);
     drawObjectFitted(ctx, cw, ch, tSec, opts);
+    if (!(opts && opts.exportMode)) drawPanelZoomLabel(ctx, cw, ch);
     drawHud(ctx, cw, ch, hudFontPx(cw), Boolean(opts && opts.exportMode));
   }
 
@@ -3356,6 +3439,8 @@
   function applySheetTy(ty) {
     sheet.style.transform = `translateY(${ty.toFixed(1)}px)`;
     const sheetH = Math.max(240, sheet.offsetHeight || 420);
+    panelPreview.sheetFraction = clamp(sheetH / Math.max(1, view.cssH), 0.2, 0.62);
+    panelPreview.target = clamp01(1 - ty / (sheetH + 48));
     if (sheetDragMode === 'open') {
       const progress = clamp01(1 - ty / Math.min(180, sheetH * 0.5));
       sheet.style.opacity = String(clamp(0.18 + progress * 0.82, 0, 1));
@@ -3395,6 +3480,8 @@
 
   function setSheetOpen(open) {
     sheetOpen = Boolean(open);
+    panelPreview.target = sheetOpen ? 1 : 0;
+    panelPreview.sheetFraction = clamp((sheet.offsetHeight || view.cssH * 0.58) / Math.max(1, view.cssH), 0.2, 0.62);
     stopSheetDrag();
     if (sheetSettleTimer) { clearTimeout(sheetSettleTimer); sheetSettleTimer = null; }
     const sheetH = Math.max(240, sheet.offsetHeight || 420);
@@ -3553,8 +3640,9 @@
     if (Math.hypot(dx, dyDown) > 6) closeDrag.moved = true;
 
     if (!closeDrag.activeSwipe) {
-      const canSwipeBody = sheetBody.scrollTop <= 0;
-      if ((closeDrag.onGrabber && dyDown > 4) || (canSwipeBody && dyDown > 10 && dyDown > Math.abs(dx) * 1.15)) {
+      // Only the fixed grabber drags the sheet closed. Drags that start in
+      // the sheet body always belong to its internal scroll.
+      if (closeDrag.onGrabber && dyDown > 4) {
         closeDrag.activeSwipe = true;
         sheet.classList.add('dragging-sheet');
         if (sheet.setPointerCapture) {
@@ -3945,6 +4033,13 @@
   function updatePhysics(dt) {
     const cdt = Math.min(dt, 0.05);
 
+    // Artwork lift follows the sheet smoothly, including partial drags.
+    const panelAlpha = 1.0 - Math.exp(-Math.min(dt, 0.12) * 8.0);
+    panelPreview.amount += (panelPreview.target - panelPreview.amount) * panelAlpha;
+    if (Math.abs(panelPreview.target - panelPreview.amount) < 0.001) {
+      panelPreview.amount = panelPreview.target;
+    }
+
     if (!ctrl.dragging) {
       // Longer, smoother glide after release (was exp(-4.2dt) for everything).
       const decay = Math.exp(-cdt * 2.35);
@@ -4030,6 +4125,7 @@
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
 
   // Initial setup
+  panelPreview.sheetFraction = clamp((sheet.offsetHeight || view.cssH * 0.58) / Math.max(1, view.cssH), 0.2, 0.62);
   syncBeeUi();
   syncColorWellSwatches();
   syncSheetTheme();
