@@ -696,11 +696,11 @@
         </label>
       </div>
 
-      <!-- 3B. BEE TOGGLE (all modes incl. Text 3D, default ON, controls both bees) -->
+      <!-- 3B. BEE TOGGLE (all modes incl. Text 3D, default ON; one bee on flowers, two on Text 3D) -->
       <div class="toggle-row" id="beeToggleRow">
         <div class="toggle-copy">
           <span class="toggle-title">Bee</span>
-          <span class="toggle-sub">Two ASCII bees circle &amp; land</span>
+          <span class="toggle-sub">ASCII bees circle &amp; land</span>
         </div>
         <label class="ios-switch">
           <input type="checkbox" id="beeToggle" checked>
@@ -1528,10 +1528,11 @@
   const BEE_LIFT = { 'blue-bloom': 175, tulip: 215, daisy: 130, sunflower: 130, rose: 165, text3d: 135 };
   const BEE_RAMPS = ['.:+*o0O8%#@', '%#@&8', '.:-~', '.:;', '.*'];
 
-  // Two bees, deliberately out of sync: bee 2 runs half a loop behind, on a
+  // Bee variants, deliberately out of sync: bee 2 runs half a loop behind, on a
   // tighter/higher orbit with different wobble phase, rest heading and landing
   // spot, so they never overlap or move together. Both rest, take off, circle
-  // twice and land again inside the 10s loop. The switch controls both.
+  // twice and land again inside the 10s loop. Flowers show one bee only;
+  // Text 3D shows both. The switch controls bees in both modes.
   const BEE_VARIANTS = [
     { timeOffset: 0.0, orbitScale: 1.00, liftScale: 1.00, landX: 0,  landY: 0,  wob: 0.0, heading: 0.53, seedOff: 0 },
     { timeOffset: 5.0, orbitScale: 0.80, liftScale: 1.28, landX: 88, landY: 44, wob: 2.4, heading: 2.50, seedOff: 5000 }
@@ -1780,10 +1781,12 @@
     }
   }
 
-  // Both bees through one emit sink; landSpots optionally overrides each
+  // Bees through one emit sink; count limits how many variants emit
+  // (flowers 1, Text 3D 2). landSpots optionally overrides each
   // bee's landing offset (Text 3D lands them on different letters).
-  function emitBees(tSec, flowerType, hd, emit, landSpots) {
-    for (let i = 0; i < BEE_VARIANTS.length; i++) {
+  function emitBees(tSec, flowerType, hd, emit, landSpots, count) {
+    const n = Math.min(count == null ? BEE_VARIANTS.length : count, BEE_VARIANTS.length);
+    for (let i = 0; i < n; i++) {
       const variant = landSpots
         ? { ...BEE_VARIANTS[i], landX: landSpots[i][0], landY: landSpots[i][1] }
         : BEE_VARIANTS[i];
@@ -2218,10 +2221,10 @@
       );
     }
 
-    // --- F. Two ASCII bees (share the pool so they depth-sort with the bloom glyphs) ---
+    // --- F. One ASCII bee on flowers (shares the pool so it depth-sorts with the bloom glyphs) ---
     if (state.bee && !opts.noBee) {
       const discTopZ = (flowerType === 'rose' ? 28.0 : 8.0) + discH;
-      emitBees(tSec, flowerType, { sx: swayX, sy: swayY, sz: swayZ, cosH, sinH, topZ: discTopZ }, pushBeePoint);
+      emitBees(tSec, flowerType, { sx: swayX, sy: swayY, sz: swayZ, cosH, sinH, topZ: discTopZ }, pushBeePoint, null, 1);
     }
 
     // Painter's Algorithm depth-sort far-to-near (ascending z)
@@ -2882,7 +2885,7 @@
       // Letters front sits near z=+33; bees rest just proud of the grass.
       // Landing spots sit on different letters for the two bees.
       emitBees(tSec, 'text3d', { sx: 0, sy: 0, sz: 0, cosH: 1, sinH: 0, topZ: 25 }, pushTextBeePoint,
-        [[-95, -45], [115, 55]]);
+        [[-95, -45], [115, 55]], 2);
     }
 
     // 4. Draw all Z-depth bands strictly far-to-near (Painter's Algorithm)
@@ -3265,17 +3268,18 @@
     ctx.restore();
   }
 
-  // Responsive HUD size: 15px on desktop (smaller viewport side >= ~570 CSS px),
-  // scaling down with (smaller side / 720)^1.5 on phones
-  // (390px wide -> ~8.5px, roughly double the old 4.8px that was barely
-  // visible on a phone; 320px -> ~6.3px), floored at 6px.
+  // Responsive HUD size: capped at 12px on desktop (smaller viewport side
+  // >= ~493 CSS px), scaling down with (smaller side / 720)^1.5 on phones
+  // (390px wide -> ~8.5px, unchanged; 320px -> ~6.3px), floored at 6px.
+  // Only the large-screen cap was lowered (15 -> 12); the phone curve is
+  // untouched, and the cap meets the curve continuously, so no size jump.
   // Padding/line-height derive from hudPx in drawHud, so they scale along.
   // Exports render at a larger canvas size but the same aspect, so
   // multiplying by (cw / view.cssW) keeps the HUD at the same proportion
   // of the artwork as on screen, at any export resolution.
   function hudFontPx(cw) {
     const minCss = Math.min(view.cssW, view.cssH);
-    const hudCss = Math.max(6, Math.min(15, 21.3 * Math.pow(minCss / 720, 1.5)));
+    const hudCss = Math.max(6, Math.min(12, 21.3 * Math.pow(minCss / 720, 1.5)));
     return hudCss * (cw / view.cssW);
   }
 
@@ -4131,7 +4135,7 @@
     })();
   });
 
-  // Bee toggle: visible in every mode including Text 3D, controls both bees.
+  // Bee toggle: visible in every mode including Text 3D, controls bees in both modes.
   // (Line spacing row remains Text 3D only.)
   function syncBeeUi() {
     beeToggleRow.classList.remove('is-hidden');
