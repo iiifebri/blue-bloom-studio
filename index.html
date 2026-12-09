@@ -640,7 +640,7 @@
     50% { opacity: 0.35; transform: scale(0.78); }
   }
 
-  /* Loading screen (v44): approved grass loading on the Studio Gray
+  /* Loading screen (v45): approved grass loading on the Studio Gray
      backdrop. The grass and bees render on their own overlay canvas, so
      they can never appear in studio canvas exports. The overlay is
      removed from the DOM after fading. */
@@ -4369,10 +4369,10 @@
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
 
 
-  // Loading screen (v44): approved grass loading. BLOOM / STUDIO uses
+  // Loading screen (v45): approved grass loading. BLOOM / STUDIO uses
   // the studio's exact Text 3D grass and bee code paths, centered
   // vertically on the Studio Gray backdrop, slowly rotating with both
-  // bees orbiting for about 3 seconds total. The light credit sits above the
+  // bees orbiting for about 5 seconds total. The light credit sits above the
   // bottom progress line. Then the overlay fades out, is removed from
   // the DOM (so it cannot block interaction), and the studio HUD decode
   // is armed. The overlay has its own canvas; exports render the studio
@@ -4385,7 +4385,7 @@
     const fill = document.getElementById('loadingFill');
     const pct = document.getElementById('loadingPct');
     const status = document.getElementById('loadingStatus');
-    const DURATION = 2200; // progress; full sequence incl. delay/hold/fade is about 3s
+    const DURATION = 4150; // progress; 100ms delay + 4150ms + 250ms hold + 500ms fade = about 5s total
     const HOLD = HUD_REDUCED_MOTION ? 150 : 250;
     const START_DELAY = HUD_REDUCED_MOTION ? 0 : 100;
     let finished = false;
