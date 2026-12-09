@@ -288,7 +288,6 @@
     font-size: 14px;
     font-weight: 700;
     letter-spacing: 0.08em;
-    text-transform: uppercase;
     font-family: "Courier New", Courier, monospace;
   }
 
@@ -697,11 +696,11 @@
         </label>
       </div>
 
-      <!-- 3B. BEE TOGGLE (flowers only, default ON) -->
+      <!-- 3B. BEE TOGGLE (all modes incl. Text 3D, default ON, controls both bees) -->
       <div class="toggle-row" id="beeToggleRow">
         <div class="toggle-copy">
           <span class="toggle-title">Bee</span>
-          <span class="toggle-sub">ASCII bee circles &amp; lands on bloom</span>
+          <span class="toggle-sub">Two ASCII bees circle &amp; land</span>
         </div>
         <label class="ios-switch">
           <input type="checkbox" id="beeToggle" checked>
@@ -1067,22 +1066,22 @@
   }
 
   function getActiveLines() {
-    const raw = (state.text || '').toUpperCase().split(/\r?\n/).slice(0, 3);
+    const raw = (state.text || '').split(/\r?\n/).slice(0, 3);
     const cleaned = raw
-      .map((line) => line.trim().replace(/[^A-Z0-9 !?&.\-]/g, '').slice(0, 14))
+      .map((line) => line.trim().replace(/[^A-Za-z0-9 !?&.\-]/g, '').slice(0, 14))
       .filter((line) => line.length > 0);
     return cleaned.length > 0 ? cleaned : ['CREACK'];
   }
 
   function getLettersStream() {
-    const combined = getActiveLines().join('').replace(/\s+/g, '');
+    const combined = getActiveLines().join('').replace(/\s+/g, '').toUpperCase();
     return combined.length > 0 ? combined : 'CREACK';
   }
 
   function getHudSubjectText() {
     const lines = getActiveLines();
-    const joined = lines.join(' ');
-    return joined.length <= 16 ? joined : lines[0];
+    const joined = lines.join(' ').toUpperCase();
+    return joined.length <= 16 ? joined : lines[0].toUpperCase();
   }
 
   function getPartColorConfig(partKey) {
@@ -1302,7 +1301,7 @@
   };
 
   // Pre-allocated point pool for zero-GC depth sorting (Painter's Algorithm)
-  const MAX_POINTS = 4800;
+  const MAX_POINTS = 5600; // headroom for two bees sharing the pool
   const pool = new Array(MAX_POINTS);
   for (let i = 0; i < MAX_POINTS; i++) {
     pool[i] = { sx: 0, sy: 0, z: 0, size: 12, glyph: '.', color: '#fff' };
@@ -1525,8 +1524,18 @@
   // =========================================================================
 
   const BEE_HL = 21.0;
-  const BEE_ORBIT_R = { 'blue-bloom': 275, tulip: 250, daisy: 285, sunflower: 305, rose: 262 };
-  const BEE_LIFT = { 'blue-bloom': 175, tulip: 215, daisy: 130, sunflower: 130, rose: 165 };
+  const BEE_ORBIT_R = { 'blue-bloom': 275, tulip: 250, daisy: 285, sunflower: 305, rose: 262, text3d: 335 };
+  const BEE_LIFT = { 'blue-bloom': 175, tulip: 215, daisy: 130, sunflower: 130, rose: 165, text3d: 135 };
+  const BEE_RAMPS = ['.:+*o0O8%#@', '%#@&8', '.:-~', '.:;', '.*'];
+
+  // Two bees, deliberately out of sync: bee 2 runs half a loop behind, on a
+  // tighter/higher orbit with different wobble phase, rest heading and landing
+  // spot, so they never overlap or move together. Both rest, take off, circle
+  // twice and land again inside the 10s loop. The switch controls both.
+  const BEE_VARIANTS = [
+    { timeOffset: 0.0, orbitScale: 1.00, liftScale: 1.00, landX: 0,  landY: 0,  wob: 0.0, heading: 0.53, seedOff: 0 },
+    { timeOffset: 5.0, orbitScale: 0.80, liftScale: 1.28, landX: 88, landY: 44, wob: 2.4, heading: 2.50, seedOff: 5000 }
+  ];
 
   function beeWN(tb) { return smoothstep(2.0, 3.0, tb) * (1 - smoothstep(8.9, 10.0, tb)); }
   function beeWL(tb) { return smoothstep(2.9, 4.3, tb) * (1 - smoothstep(7.5, 8.9, tb)); }
@@ -1593,15 +1602,23 @@
   }
 
   // Emits every bee glyph point in flower-world coordinates via emit(...)
-  function emitBee(tSec, flowerType, hd, emit) {
+  function emitBee(tSec, flowerType, hd, emitIn, variant) {
+    const v = variant || BEE_VARIANTS[0];
+    const emit = (px, py, pz, nx, ny, nz, size, hue, sat, baseL, rampId, seed, alphaMul, twoSided, lph) =>
+      emitIn(px, py, pz, nx, ny, nz, size, hue, sat, baseL, rampId, seed + v.seedOff, alphaMul, twoSided, lph);
     const tMod = ((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
-    const tb = (tMod + 1.0) % LOOP_DURATION; // rest occupies tb in [0,2] == t in [-1,1]
-    const R = BEE_ORBIT_R[flowerType] || 275;
-    const lift = BEE_LIFT[flowerType] || 150;
+    const tb = (tMod + 1.0 + v.timeOffset) % LOOP_DURATION; // rest occupies tb in [0,2] == t in [-1,1] for bee 1
+    const R = (BEE_ORBIT_R[flowerType] || 275) * v.orbitScale;
+    const lift = (BEE_LIFT[flowerType] || 150) * v.liftScale;
     const n = [0, -hd.sinH, hd.cosH];                 // disc normal in world space
     const C = [hd.sx, hd.sy, hd.sz];                  // bloom head center
     const topZ = hd.topZ + 18.0;
-    const L = [hd.sx, hd.sy - topZ * hd.sinH, hd.sz + topZ * hd.cosH]; // resting body center on disc
+    // Resting body center on disc/letters, offset in the disc plane per bee
+    const L = [
+      hd.sx + v.landX,
+      hd.sy - topZ * hd.sinH + v.landY * hd.cosH,
+      hd.sz + topZ * hd.cosH + v.landY * hd.sinH
+    ];
 
     function path(t, out) {
       const tt = ((t % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
@@ -1611,9 +1628,9 @@
       const ease = 0.4 * xs + 0.6 * xs * xs * (3 - 2 * xs);
       const phi = Math.PI * 0.5 + 2 * TAU * ease; // two full circles; starts/ends in front of the bloom
       const cp = Math.cos(phi), sp = Math.sin(phi);
-      const ox = R * cp * (1 + 0.07 * Math.sin(2 * phi + 0.5)) + 8 * Math.sin(TAU * 4 * tt / LOOP_DURATION + 0.3);
-      const oz = R * sp * (1 + 0.07 * Math.sin(3 * phi + 1.0)) + 8 * Math.sin(TAU * 5 * tt / LOOP_DURATION + 2.0);
-      const oy = -35 + 0.18 * R * sp + 48 * Math.sin(1.5 * phi + 0.6) + 10 * Math.sin(TAU * 3 * tt / LOOP_DURATION + 1.1);
+      const ox = R * cp * (1 + 0.07 * Math.sin(2 * phi + 0.5 + v.wob)) + 8 * Math.sin(TAU * 4 * tt / LOOP_DURATION + 0.3 + v.wob);
+      const oz = R * sp * (1 + 0.07 * Math.sin(3 * phi + 1.0 + v.wob)) + 8 * Math.sin(TAU * 5 * tt / LOOP_DURATION + 2.0 + v.wob);
+      const oy = -35 + 0.18 * R * sp + 48 * Math.sin(1.5 * phi + 0.6 + v.wob) + 10 * Math.sin(TAU * 3 * tt / LOOP_DURATION + 1.1 + v.wob);
       const o = [ox, oy, oz];
       for (let k = 0; k < 3; k++) {
         const hover = L[k] + n[k] * lift;
@@ -1635,7 +1652,7 @@
     const speed = Math.hypot(vel[0], vel[1], vel[2]);
 
     // Heading: velocity while flying, a relaxed tangent heading while resting
-    const h0 = [0.85, 0.0, 0.5];
+    const h0 = [Math.cos(v.heading), 0.0, Math.sin(v.heading)];
     const hd0 = v3dot(h0, n);
     const Hrest = v3norm([h0[0] - n[0] * hd0, h0[1] - n[1] * hd0, h0[2] - n[2] * hd0]);
     const sw = smoothstep(25, 160, speed);
@@ -1661,9 +1678,9 @@
 
     const wr = beeRestW(tb);
     const wph = beeWingPhase(tb);
-    const loopPh = tMod / LOOP_DURATION;
+    const loopPh = tb / LOOP_DURATION; // flicker follows this bee's own clock
     const HL = BEE_HL;
-    const pulse = 1 + 0.035 * Math.sin(TAU * 8 * tb / LOOP_DURATION);
+    const pulse = 1 + 0.035 * Math.sin(TAU * 8 * tb / LOOP_DURATION + v.wob);
 
     function at(base, f, u, r) {
       return [
@@ -1760,6 +1777,17 @@
           }
         }
       }
+    }
+  }
+
+  // Both bees through one emit sink; landSpots optionally overrides each
+  // bee's landing offset (Text 3D lands them on different letters).
+  function emitBees(tSec, flowerType, hd, emit, landSpots) {
+    for (let i = 0; i < BEE_VARIANTS.length; i++) {
+      const variant = landSpots
+        ? { ...BEE_VARIANTS[i], landX: landSpots[i][0], landY: landSpots[i][1] }
+        : BEE_VARIANTS[i];
+      emitBee(tSec, flowerType, hd, emit, variant);
     }
   }
 
@@ -1901,7 +1929,6 @@
       pt.color = `hsla(${((hue % 360) + 360) % 360 | 0},${s | 0}%,${l | 0}%,${alpha.toFixed(2)})`;
     }
 
-    const BEE_RAMPS = ['.:+*o0O8%#@', '%#@&8', '.:-~', '.:;', '.*'];
     function pushBeePoint(wx, wy, wz, nx, ny, nz, size, hue, sat, baseL, rampId, seed, alphaMul, twoSided, lph) {
       if (count >= MAX_POINTS) return;
       const x1 = wx * cosY + wz * sinY;
@@ -2191,10 +2218,10 @@
       );
     }
 
-    // --- F. ASCII Bee (shares the pool so it depth-sorts with the bloom glyphs) ---
+    // --- F. Two ASCII bees (share the pool so they depth-sort with the bloom glyphs) ---
     if (state.bee && !opts.noBee) {
       const discTopZ = (flowerType === 'rose' ? 28.0 : 8.0) + discH;
-      emitBee(tSec, flowerType, { sx: swayX, sy: swayY, sz: swayZ, cosH, sinH, topZ: discTopZ }, pushBeePoint);
+      emitBees(tSec, flowerType, { sx: swayX, sy: swayY, sz: swayZ, cosH, sinH, topZ: discTopZ }, pushBeePoint);
     }
 
     // Painter's Algorithm depth-sort far-to-near (ascending z)
@@ -2232,6 +2259,7 @@
   const pillowBase = Array.from({ length: PILLOW_ZBANDS }, () => Array.from({ length: PILLOW_LBUCKETS }, () => []));
   const pillowTip = Array.from({ length: PILLOW_ZBANDS }, () => Array.from({ length: PILLOW_LBUCKETS }, () => []));
   const pillowDewBand = Array.from({ length: PILLOW_ZBANDS }, () => []);
+  const pillowBeeBand = Array.from({ length: PILLOW_ZBANDS }, () => []); // bee glyphs binned with grass depth
 
   function buildText3D() {
     // Petals well tints the 3D text (also respects Stem well if Petals was not changed)
@@ -2240,10 +2268,10 @@
       : (state.stemHueOverride ? getPartColorConfig('stem') : getPartColorConfig('petals'));
     text3dPaletteCache = { h: pGrass.h, s: pGrass.s };
 
-    const lines = getActiveLines().map((l) => l.toLowerCase());
+    const lines = getActiveLines(); // case preserved as typed: lowercase, Title Case, or ALL CAPS
     const numLines = lines.length;
     const totalCharsCount = lines.reduce((acc, s) => acc + s.length, 0);
-    const COUNTER_CHARS = new Set(['a', 'b', 'd', 'e', 'g', 'o', 'p', 'q', '0', '4', '6', '8', '9']);
+    const COUNTER_CHARS = new Set(['a', 'b', 'd', 'e', 'g', 'o', 'p', 'q', 'A', 'B', 'D', 'O', 'P', 'Q', 'R', '0', '4', '6', '8', '9']);
     const FONT_NAME = '"Fredoka", "Arial Rounded MT Bold", "Helvetica Rounded", sans-serif';
 
     // Measure widest line at reference size 100px with tight tracking (-2) to auto-fit block to ~612px wide
@@ -2306,7 +2334,7 @@
 
     const firstLineY = T3D_H * 0.5 - ((numLines - 1) * lineStepY) * 0.5;
 
-    // 1. Draw inflated Fredoka SemiBold lowercase mask (extra-light inflation on 'e' and other counters)
+    // 1. Draw inflated Fredoka SemiBold mask in typed case (extra-light inflation on counter letters)
     maskCtx.clearRect(0, 0, T3D_W, T3D_H);
     maskCtx.save();
     maskCtx.fillStyle = '#ffffff';
@@ -2705,6 +2733,7 @@
     // 1. Clear linear-time Z-depth x lightness buckets
     for (let zb = 0; zb < PILLOW_ZBANDS; zb++) {
       pillowDewBand[zb].length = 0;
+      pillowBeeBand[zb].length = 0;
       const uArr = pillowUnderlay[zb];
       const bArr = pillowBase[zb];
       const tArr = pillowTip[zb];
@@ -2805,6 +2834,57 @@
       pillowDewBand[zBand].push(sx, sy, d.r * p, d.star * p);
     }
 
+    // 3B. Two ASCII bees circling the letters and landing on them, projected
+    // with the text camera and binned into the same Z bands as the grass, so
+    // a bee behind the letters is occluded and one in front draws over them.
+    if (state.bee && !opts.noBee) {
+      const pushTextBeePoint = (wx, wy, wz, nx, ny, nz, size, hue, sat, baseL, rampId, seed, alphaMul, twoSided, lph) => {
+        const x1 = wx * cosY + wz * sinY;
+        const z1 = -wx * sinY + wz * cosY;
+        const vx = x1;
+        const vy = wy * cosP - z1 * sinP;
+        const vz = wy * sinP + z1 * cosP;
+        const depth = CAM_DIST - vz;
+        if (depth < 140) return;
+        const persp = FOV / depth;
+        const sx = SCREEN_CX + vx * persp;
+        const sy = SCREEN_CY + vy * persp;
+        if (sx < -600 || sx > W + 600 || sy < -600 || sy > H + 600) return;
+
+        const nx1 = nx * cosY + nz * sinY;
+        const nz1 = -nx * sinY + nz * cosY;
+        let vnx = nx1;
+        let vny = ny * cosP - nz1 * sinP;
+        let vnz = ny * sinP + nz1 * cosP;
+        const nl = Math.hypot(vnx, vny, vnz) || 1.0;
+        vnx /= nl; vny /= nl; vnz /= nl;
+        if (twoSided && vnz < 0) { vnx = -vnx; vny = -vny; vnz = -vnz; }
+
+        const rawDot = vnx * LX + vny * LY + vnz * LZ;
+        const diffuse = clamp01((rawDot + 0.32) / 1.32);
+        const spec = Math.pow(clamp01(rawDot), 5.0) * 0.22;
+        const depthNorm = clamp01((vz + 250.0) / 500.0);
+        const lit = clamp01(0.26 + 0.74 * diffuse + spec);
+
+        const ramp = BEE_RAMPS[rampId];
+        const flick = Math.floor(lph * 20 + (seed % 7) * 2.9) % 3;
+        const gIdx = clamp(Math.floor(lit * (ramp.length - 1)) + flick - 1, 0, ramp.length - 1);
+        const l = clamp(baseL * (0.50 + 0.80 * lit) * (0.84 + 0.20 * depthNorm) + spec * 28.0, 6, 96);
+        const alpha = clamp((0.70 + 0.30 * depthNorm) * alphaMul, 0.05, 1.0);
+        const zBand = clamp(Math.floor((vz - Z_MIN) * Z_INV_SPAN), 0, PILLOW_ZBANDS - 1);
+        pillowBeeBand[zBand].push({
+          sx, sy,
+          size: clamp(Math.round(size * persp), 6, 44),
+          glyph: ramp[gIdx],
+          color: `hsla(${hue | 0},${sat | 0}%,${l | 0}%,${alpha.toFixed(2)})`
+        });
+      };
+      // Letters front sits near z=+33; bees rest just proud of the grass.
+      // Landing spots sit on different letters for the two bees.
+      emitBees(tSec, 'text3d', { sx: 0, sy: 0, sz: 0, cosH: 1, sinH: 0, topZ: 25 }, pushTextBeePoint,
+        [[-95, -45], [115, 55]]);
+    }
+
     // 4. Draw all Z-depth bands strictly far-to-near (Painter's Algorithm)
     ctx.save();
     ctx.lineCap = 'round';
@@ -2891,6 +2971,23 @@
             ctx.lineTo(dx, dy + star);
             ctx.stroke();
           }
+        }
+      }
+
+      // 5e. Bee glyphs at this depth slice
+      const beePts = pillowBeeBand[zb];
+      if (beePts.length) {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        let lastBeeSize = -1;
+        for (let bi = 0; bi < beePts.length; bi++) {
+          const bp = beePts[bi];
+          if (bp.size !== lastBeeSize) {
+            ctx.font = FONT_CACHE[bp.size];
+            lastBeeSize = bp.size;
+          }
+          ctx.fillStyle = bp.color;
+          ctx.fillText(bp.glyph, bp.sx, bp.sy);
         }
       }
     }
@@ -3729,7 +3826,7 @@
     }
   });
 
-  // 2. Multi-line text textarea (Enter starts new line, up to 3 lines, uppercase, max 14 chars per line)
+  // 2. Multi-line text textarea (Enter starts new line, up to 3 lines, case as typed, max 14 chars per line)
   function syncTextareaRows() {
     const lineCount = clamp(wordInput.value.split(/\r?\n/).length, 1, 3);
     wordInput.rows = lineCount;
@@ -3745,7 +3842,7 @@
   });
 
   wordInput.addEventListener('input', () => {
-    const rawLines = wordInput.value.toUpperCase().split(/\r?\n/).slice(0, 3);
+    const rawLines = wordInput.value.split(/\r?\n/).slice(0, 3);
     const normalized = rawLines.map((line) => line.slice(0, 14)).join('\n');
     if (wordInput.value !== normalized) {
       const pos = wordInput.selectionStart;
@@ -4034,9 +4131,10 @@
     })();
   });
 
-  // Bee toggle (flowers only; hidden for Text 3D)
+  // Bee toggle: visible in every mode including Text 3D, controls both bees.
+  // (Line spacing row remains Text 3D only.)
   function syncBeeUi() {
-    beeToggleRow.classList.toggle('is-hidden', state.object === 'text3d');
+    beeToggleRow.classList.remove('is-hidden');
     lineSpacingRow.classList.toggle('is-hidden', state.object !== 'text3d');
   }
   beeToggle.addEventListener('change', () => {
