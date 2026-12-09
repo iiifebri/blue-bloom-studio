@@ -3113,6 +3113,11 @@
 
   // Small live-only reminder of the real zoom while the panel preview is
   // temporarily scaled down. Drawn above the sheet, never exported.
+  // Anchor to the sheet's measured top edge, not an estimated fraction of
+  // the viewport: in-app browsers (Instagram) report a different dvh /
+  // safe-area inset than Safari, so an estimate can land the pill under
+  // the sheet. getBoundingClientRect tracks the live transform, so the
+  // pill follows open/close/drag smoothly with a fixed 12px gap.
   function drawPanelZoomLabel(ctx, cw, ch) {
     if (panelPreview.amount <= 0.02) return;
     const pxPerCss = cw / Math.max(1, view.cssW);
@@ -3126,7 +3131,16 @@
     const boxW = textW + padX * 2;
     const boxH = 24 * pxPerCss;
     const x = cw - 14 * pxPerCss - boxW;
-    const y = panelTopCanvasY(ch, 1) - 10 * pxPerCss - boxH;
+    let sheetTopY = panelTopCanvasY(ch, 1);
+    const sheetEl = document.getElementById('sheet');
+    if (sheetEl) {
+      const sheetRect = sheetEl.getBoundingClientRect();
+      const canvasRect = artCanvas.getBoundingClientRect();
+      if (sheetRect.height > 0 && canvasRect.height > 0) {
+        sheetTopY = (sheetRect.top - canvasRect.top) * (ch / canvasRect.height);
+      }
+    }
+    const y = sheetTopY - 12 * pxPerCss - boxH;
     const r = boxH * 0.5;
     ctx.beginPath();
     ctx.moveTo(x + r, y);
