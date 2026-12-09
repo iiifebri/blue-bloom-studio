@@ -1329,18 +1329,18 @@
       // Exact v5 Blue Bloom: 5 curved petals, length ~190, folded deeper inward at rest
       const baseA = (k / 5) * TAU - Math.PI * 0.5 + Math.sin(k * 2.1) * 0.025;
       const rBase = 14.0;
-      const petalLen = 190.0 + breath * 8.0 + bloomOpen * 34.0;
+      const petalLen = 190.0 + breath * 8.0 + bloomOpen * 18.0;
       const petalMaxW = 84.0 + breath * 3.5 + bloomOpen * 10.0;
 
       // Deeper inward bud-like folding at rest; unfolds smoothly outward over 5s re-bloom
-      const bend = lerp(0.27, 0.96, fold) - breath * 0.06;
+      const bend = lerp(0.58, 0.96, fold) - breath * 0.06; // open: gentle cup, never flat
       const archA = u * bend * 1.16;
       const r = rBase + petalLen * (u * Math.cos(archA * 0.65) - 0.11 * fold * u * u * u - 0.022 * bloomOpen * u * u * u * u);
       const wProfile = Math.pow(Math.sin(u * Math.PI), 0.52) * (0.52 + 0.58 * Math.sin(u * Math.PI * 0.72));
       const lateral = v * petalMaxW * wProfile * (0.88 + 0.14 * bloomOpen);
 
-      const zLong = petalLen * (Math.sin(archA * 0.74) * (0.64 + 0.16 * fold) - bloomOpen * 0.24 * u * u * u);
-      const zCross = (22.0 * fold + 10.0 * bloomOpen) * v * v * Math.sin(u * Math.PI);
+      const zLong = petalLen * (Math.sin(archA * 0.74) * (0.64 + 0.16 * fold) - bloomOpen * 0.06 * u * u * u);
+      const zCross = (22.0 * fold + 18.0 * bloomOpen) * v * v * Math.sin(u * Math.PI);
       const zLayer = (k % 2 === 0 ? 2.8 : -2.8) * (1.0 - u * 0.5);
 
       const ca = Math.cos(baseA), sa = Math.sin(baseA);
@@ -1359,14 +1359,14 @@
       const petalMaxW = (isInner ? 64.0 : 72.0) + bloomOpen * 10.0;
 
       // Deep goblet curl inward at rest; cups open gracefully on tap
-      const bend = lerp(0.39, 1.18, fold) - breath * 0.05;
+      const bend = lerp(0.54, 1.18, fold) - breath * 0.05;
       const archA = u * bend * 1.12;
       const r = rBase + petalLen * (u * Math.cos(archA * 0.74) - 0.16 * fold * u * u * u);
       const wProfile = Math.sin(Math.pow(u, 0.76) * Math.PI);
       const lateral = v * petalMaxW * wProfile;
 
-      const zLong = petalLen * (Math.sin(archA * 0.80) * (0.76 + 0.14 * fold) - bloomOpen * 0.10 * u * u * u);
-      const zCross = (24.0 * fold + 12.0 * bloomOpen) * v * v * Math.sin(u * Math.PI);
+      const zLong = petalLen * (Math.sin(archA * 0.80) * (0.76 + 0.14 * fold) - bloomOpen * 0.04 * u * u * u);
+      const zCross = (24.0 * fold + 16.0 * bloomOpen) * v * v * Math.sin(u * Math.PI);
       const zLayer = isInner ? 6.0 : -4.0;
 
       const ca = Math.cos(baseA), sa = Math.sin(baseA);
@@ -1385,14 +1385,14 @@
 
       // Bud fold as deep as tulip/rose: petals curl up and inward into a
       // closed bud silhouette instead of staying a shallow cup.
-      const bend = lerp(0.14, 1.14, fold) - breath * 0.05;
+      const bend = lerp(0.44, 1.14, fold) - breath * 0.05;
       const archA = u * bend * 1.12;
       const r = rBase + petalLen * (u * Math.cos(archA * lerp(0.58, 0.74, fold)) - 0.17 * fold * u * u * u);
       const wProfile = Math.pow(Math.sin(u * Math.PI), 0.65);
       const lateral = v * petalMaxW * wProfile * (1.0 - 0.45 * fold);
 
-      const zLong = petalLen * (Math.sin(archA * lerp(0.70, 0.82, fold)) * (0.56 + 0.30 * fold) - bloomOpen * 0.18 * u * u * u);
-      const zCross = (6.0 + 16.0 * fold) * v * v * Math.sin(u * Math.PI);
+      const zLong = petalLen * (Math.sin(archA * lerp(0.70, 0.82, fold)) * (0.56 + 0.30 * fold) - bloomOpen * 0.06 * u * u * u);
+      const zCross = (11.0 + 11.0 * fold) * v * v * Math.sin(u * Math.PI);
       const zLayer = (k % 2 === 0 ? 2.5 : -2.5) * (1.0 - u * 0.4);
 
       const ca = Math.cos(baseA), sa = Math.sin(baseA);
@@ -1412,14 +1412,14 @@
 
       // Bud fold as deep as tulip/rose: petals curl up and inward into a
       // closed bud silhouette instead of staying a shallow cup.
-      const bend = lerp(0.15, 1.10, fold) - breath * 0.05;
+      const bend = lerp(0.42, 1.10, fold) - breath * 0.05;
       const archA = u * bend * 1.10;
       const r = rBase + petalLen * (u * Math.cos(archA * lerp(0.56, 0.72, fold)) - 0.17 * fold * u * u * u);
       const wProfile = Math.pow(Math.sin(u * Math.PI), 0.72) * (1.0 - 0.16 * u);
       const lateral = v * petalMaxW * wProfile * (1.0 - 0.45 * fold);
 
-      const zLong = petalLen * (Math.sin(archA * lerp(0.68, 0.80, fold)) * (0.54 + 0.30 * fold) - bloomOpen * 0.17 * u * u * u);
-      const zCross = (8.0 + 14.0 * fold) * v * v * Math.sin(u * Math.PI);
+      const zLong = petalLen * (Math.sin(archA * lerp(0.68, 0.80, fold)) * (0.54 + 0.30 * fold) - bloomOpen * 0.06 * u * u * u);
+      const zCross = (13.0 + 9.0 * fold) * v * v * Math.sin(u * Math.PI);
       const zLayer = isFront ? 5.0 : -5.0;
 
       const ca = Math.cos(baseA), sa = Math.sin(baseA);
@@ -1440,16 +1440,16 @@
 
     // Inner rings fold deeper/tighter than outer rings; all open gracefully on tap
     const ringFold = clamp01(fold + ring * 0.16);
-    const bend = lerp(0.30, 1.08, ringFold) - breath * 0.05;
+    const bend = lerp(0.52, 1.08, ringFold) - breath * 0.05;
     const archA = u * bend * 1.15;
     const r = rBase + petalLen * (u * Math.cos(archA * 0.68) - 0.14 * ringFold * u * u * u);
     const wProfile = Math.pow(Math.sin(u * Math.PI), 0.50);
     const lateral = v * petalMaxW * wProfile;
 
     const zBaseOff = ring * 14.0;
-    const reflex = ring === 0 ? 0.20 : (ring === 1 ? 0.15 : 0.10);
+    const reflex = ring === 0 ? 0.07 : (ring === 1 ? 0.05 : 0.04);
     const zLong = zBaseOff + petalLen * (Math.sin(archA * 0.76) * (0.68 + 0.14 * ringFold) - bloomOpen * reflex * u * u * u);
-    const zCross = (22.0 * ringFold + 8.0) * v * v * Math.sin(u * Math.PI);
+    const zCross = (16.0 * ringFold + 14.0) * v * v * Math.sin(u * Math.PI);
 
     const ca = Math.cos(baseA), sa = Math.sin(baseA);
     out.x = r * ca - lateral * sa;
@@ -1808,8 +1808,9 @@
     const useParallax = opts.exportMode ? 0 : ctrl.ptrActive;
     const zoomFactor = state.zoom / 100;
 
-    // Slow 10s continuous 360-degree ambient orbit + user drag rotation + pointer parallax
-    const ambientYaw = loopTheta;
+    // Gentle 10s ambient sway (+/-34deg, seamless) + user drag rotation + pointer parallax.
+    // A full 360 orbit turned the open head edge-on into a thin sail; drag yaw stays unlimited.
+    const ambientYaw = Math.sin(loopTheta) * 0.60;
     const ambientPitch = 0.08 * Math.sin(loopTheta);
     const parallaxYaw = ctrl.ptrX * 0.24 * useParallax;
     const parallaxPitch = ctrl.ptrY * 0.16 * useParallax;
