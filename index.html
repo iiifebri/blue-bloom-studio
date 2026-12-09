@@ -538,8 +538,13 @@
     color: #ffffff;
   }
 
-  .toggle-row.is-hidden {
+  .toggle-row.is-hidden,
+  .line-spacing-row.is-hidden {
     display: none;
+  }
+
+  .line-spacing-row {
+    margin-top: 10px;
   }
 
   /* 7. Export Buttons (Download PNG, Export Video, Transparent PNG) */
@@ -666,6 +671,13 @@
         <div class="text-field-wrap">
           <label class="field-cap" for="wordInput">YOUR TEXT</label>
           <textarea class="text-input" id="wordInput" rows="1" autocomplete="off" spellcheck="false" placeholder="CREACK">CREACK</textarea>
+        </div>
+        <div class="line-spacing-row is-hidden" id="lineSpacingRow">
+          <label class="field-cap" for="lineSpacingSlider">LINE SPACING</label>
+          <div class="zoom-row">
+            <input class="zoom-slider" id="lineSpacingSlider" type="range" min="70" max="130" step="1" value="84" aria-label="Line spacing">
+            <span class="zoom-val" id="lineSpacingVal">84%</span>
+          </div>
         </div>
       </div>
 
@@ -844,18 +856,10 @@
 
   const T3D_W = 720;
   const T3D_H = 640;
-  const textShadowCanvas = makeCanvas(T3D_W, T3D_H);
-  const textShadowCtx = textShadowCanvas.getContext('2d');
   const maskCanvas = makeCanvas(T3D_W, T3D_H);
   const maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
   const blurCanvas = makeCanvas(T3D_W, T3D_H);
   const blurCtx = blurCanvas.getContext('2d', { willReadFrequently: true });
-  const shadowCanvas = makeCanvas(T3D_W, T3D_H);
-  const shadowCtx = shadowCanvas.getContext('2d');
-  // Tiny canvas for filter-free shadow diffusion (iOS Safari ignores ctx.filter,
-  // which left the shadow as a sharp duplicate of the letters on phones).
-  const shadowSmallCanvas = makeCanvas(40, 36);
-  const shadowSmallCtx = shadowSmallCanvas.getContext('2d');
 
   // True 3D pillow-dome volumetric grass blades & front-surface dew sparkles
   let text3dBlades = [];
@@ -982,6 +986,7 @@
     centerHueOverride: null,
     stemHueOverride: null,
     zoom: 100,
+    lineSpacing: 84,
     bee: true
   };
 
@@ -2248,10 +2253,14 @@
     const targetWidth = 612;
     const sizeByWidth = (targetWidth / Math.max(1, maxRefW + inflateMarginRef)) * refSize;
 
-    // Sensible vertical height auto-fit so 1, 2, or 3 stacked lines all look bold and balanced
-    const lineHeightFactor = 1.05;
+    // Tight stacked-poster line spacing: multi-line blocks sit nearly touching.
+    // The height fit grows the letters a little as the step tightens, so the
+    // visible gap between grass lines shrinks without letters merging.
+    const lineHeightFactor = state.lineSpacing / 100;
     const maxBlockH = numLines === 1 ? 235 : (numLines === 2 ? 360 : 470);
-    const sizeByHeight = maxBlockH / (1.05 + (numLines - 1) * lineHeightFactor);
+    const sizeByHeight = numLines === 1
+      ? maxBlockH / 1.05
+      : maxBlockH / (1.0 + (numLines - 1) * lineHeightFactor);
     const fontSize = clamp(Math.min(sizeByWidth, sizeByHeight), 52, 225);
     const tracking = fontSize * trackingRatio;
     const lineStepY = fontSize * lineHeightFactor;
@@ -2637,33 +2646,6 @@
       });
     }
     text3dDews = dews;
-
-    // 5. Soft blurred black drop-shadow silhouette under the whole pillow word
-    shadowCtx.clearRect(0, 0, T3D_W, T3D_H);
-    shadowCtx.globalCompositeOperation = 'source-over';
-    shadowCtx.drawImage(maskCanvas, 0, 0);
-    shadowCtx.globalCompositeOperation = 'source-in';
-    shadowCtx.fillStyle = '#000000';
-    shadowCtx.fillRect(0, 0, T3D_W, T3D_H);
-    shadowCtx.globalCompositeOperation = 'source-over';
-
-    // Diffuse the silhouette by downscaling to 40x36 and back up, twice.
-    // Bilinear smoothing works everywhere, unlike ctx.filter blur, and two
-    // passes at 1/18 scale erase the letterforms so only a soft blob remains.
-    shadowSmallCtx.clearRect(0, 0, 40, 36);
-    shadowSmallCtx.imageSmoothingEnabled = true;
-    shadowSmallCtx.imageSmoothingQuality = 'high';
-    shadowSmallCtx.drawImage(shadowCanvas, 0, 0, 40, 36);
-
-    textShadowCtx.clearRect(0, 0, T3D_W, T3D_H);
-    textShadowCtx.imageSmoothingEnabled = true;
-    textShadowCtx.imageSmoothingQuality = 'high';
-    textShadowCtx.drawImage(shadowSmallCanvas, 0, 0, T3D_W, T3D_H);
-
-    shadowSmallCtx.clearRect(0, 0, 40, 36);
-    shadowSmallCtx.drawImage(textShadowCanvas, 0, 0, 40, 36);
-    textShadowCtx.clearRect(0, 0, T3D_W, T3D_H);
-    textShadowCtx.drawImage(shadowSmallCanvas, 0, 0, T3D_W, T3D_H);
   }
 
   // Render true 3D pillow-dome volumetric grass Text 3D (depth-sorted far-to-near, clamped yaw ±0.9 / pitch ±0.5)
@@ -2703,22 +2685,7 @@
     const palH = text3dPaletteCache.h;
     const palS = text3dPaletteCache.s;
 
-    // 1. Soft drop shadow underneath the 3D pillow word (skipped for transparent sticker export)
-    if (!opts.noShadow) {
-      const zSh = -34.0;
-      const cz = zSh * cosY * cosP;
-      const persp = FOV / Math.max(240, CAM_DIST - cz);
-      const sx = SCREEN_CX + (zSh * sinY) * persp;
-      const sy = SCREEN_CY + (-zSh * cosY * sinP) * persp + 18.0 * zoomScale;
-
-      ctx.save();
-      ctx.globalAlpha = 0.075;
-      ctx.transform(cosY * persp * 1.05, sinY * sinP * persp, 0, cosP * persp * 0.82, sx, sy);
-      ctx.drawImage(textShadowCanvas, -T3D_W * 0.5, -T3D_H * 0.5);
-      ctx.restore();
-    }
-
-    // 2. Clear linear-time Z-depth x lightness buckets
+    // 1. Clear linear-time Z-depth x lightness buckets
     for (let zb = 0; zb < PILLOW_ZBANDS; zb++) {
       pillowDewBand[zb].length = 0;
       const uArr = pillowUnderlay[zb];
@@ -2735,7 +2702,7 @@
     const Z_MIN = -280.0;
     const Z_INV_SPAN = (PILLOW_ZBANDS - 1) / 560.0;
 
-    // 3. Project all volumetric 3D pillow grass blades and bin by Z-depth & 3D top-left puff lighting
+    // 2. Project all volumetric 3D pillow grass blades and bin by Z-depth & 3D top-left puff lighting
     const blades = text3dBlades;
     for (let i = 0; i < blades.length; i++) {
       const bl = blades[i];
@@ -2805,7 +2772,7 @@
       pillowTip[zBand][lTipIdx].push(sx1, sy1, sx2, sy2);
     }
 
-    // 4. Project true 3D front dew sparkles into their exact Z-depth bands
+    // 3. Project true 3D front dew sparkles into their exact Z-depth bands
     for (let i = 0; i < text3dDews.length; i++) {
       const d = text3dDews[i];
       const rx1 = d.x * cosY + d.z * sinY;
@@ -2821,7 +2788,7 @@
       pillowDewBand[zBand].push(sx, sy, d.r * p, d.star * p);
     }
 
-    // 5. Draw all Z-depth bands strictly far-to-near (Painter's Algorithm)
+    // 4. Draw all Z-depth bands strictly far-to-near (Painter's Algorithm)
     ctx.save();
     ctx.lineCap = 'round';
     const baseW = Math.max(1.2, 1.70 * zoomScale);
@@ -3372,6 +3339,9 @@
   const zoomPlus = document.getElementById('zoomPlus');
   const zoomSlider = document.getElementById('zoomSlider');
   const zoomVal = document.getElementById('zoomVal');
+  const lineSpacingRow = document.getElementById('lineSpacingRow');
+  const lineSpacingSlider = document.getElementById('lineSpacingSlider');
+  const lineSpacingVal = document.getElementById('lineSpacingVal');
   const downloadBtn = document.getElementById('downloadBtn');
 
   let sheetOpen = false;
@@ -3728,6 +3698,20 @@
 
   // 6. Zoom controls
   zoomSlider.addEventListener('input', () => setZoom(Number(zoomSlider.value)));
+
+  // Line spacing (Text 3D multi-line): live rebuild, coalesced to one per frame
+  let lineSpacingRebuildQueued = false;
+  lineSpacingSlider.addEventListener('input', () => {
+    state.lineSpacing = Number(lineSpacingSlider.value);
+    lineSpacingVal.textContent = `${state.lineSpacing}%`;
+    if (state.object === 'text3d' && !lineSpacingRebuildQueued) {
+      lineSpacingRebuildQueued = true;
+      requestAnimationFrame(() => {
+        lineSpacingRebuildQueued = false;
+        if (state.object === 'text3d') buildText3D();
+      });
+    }
+  });
   zoomMinus.addEventListener('click', () => setZoom(state.zoom - 10));
   zoomPlus.addEventListener('click', () => setZoom(state.zoom + 10));
 
@@ -3825,7 +3809,7 @@
     const c = makeCanvas(w, h);
     const cx = c.getContext('2d', { alpha: true });
     cx.clearRect(0, 0, w, h);
-    drawObjectFitted(cx, w, h, currentAnimSec, { exportMode: true, noShadow: true });
+    drawObjectFitted(cx, w, h, currentAnimSec, { exportMode: true });
 
     const data = cx.getImageData(0, 0, w, h).data;
     let x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -3938,6 +3922,7 @@
   // Bee toggle (flowers only; hidden for Text 3D)
   function syncBeeUi() {
     beeToggleRow.classList.toggle('is-hidden', state.object === 'text3d');
+    lineSpacingRow.classList.toggle('is-hidden', state.object !== 'text3d');
   }
   beeToggle.addEventListener('change', () => {
     state.bee = beeToggle.checked;
