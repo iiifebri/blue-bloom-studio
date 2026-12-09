@@ -3002,8 +3002,10 @@
     return out;
   }
 
-  // HUD anchored to the real canvas corners; hudPx = font size in canvas pixels
-  function drawHud(ctx, cw, ch, hudPx, settled) {
+  // HUD anchored to the real canvas corners; hudPx = font size in canvas pixels.
+  // safeMargins (video export): inset further so corner text survives
+  // platform UI overlays (Instagram Reels) inside the 9:16 frame.
+  function drawHud(ctx, cw, ch, hudPx, settled, safeMargins) {
     const lightBg = isLightBackground();
     const hudColor = lightBg ? '#1c2b4a' : '#ffffff';
 
@@ -3053,8 +3055,8 @@
     // Tighter corner inset than the old 2.0/2.3 multipliers so the
     // larger type sits closer to the edges and the two blocks keep
     // a wide gap even at 320px with a long custom subject.
-    const mx = hudPx * 1.5;
-    const my = hudPx * 1.8;
+    const mx = safeMargins ? Math.max(hudPx * 1.5, cw * 0.045) : hudPx * 1.5;
+    const my = safeMargins ? Math.max(hudPx * 1.8, ch * 0.035) : hudPx * 1.8;
     const lh = hudPx * 1.55;
 
     ctx.textAlign = 'left';
@@ -3182,7 +3184,8 @@
     drawBackground(ctx, cw, ch);
     drawObjectFitted(ctx, cw, ch, tSec, opts);
     if (!(opts && opts.exportMode)) drawPanelZoomLabel(ctx, cw, ch);
-    drawHud(ctx, cw, ch, hudFontPx(cw), Boolean(opts && opts.exportMode));
+    drawHud(ctx, cw, ch, hudFontPx(cw), Boolean(opts && opts.exportMode),
+      Boolean(opts && opts.safeMargins));
   }
 
   // =========================================================================
@@ -3969,11 +3972,18 @@
     }
 
     recording = true;
-    const { w, h } = sizeForLongEdge(1280, true);
+    // Always exactly 1080x1920 (9:16), whatever the device screen ratio.
+    // Following the screen ratio made taller-than-9:16 videos on modern
+    // phones, and Instagram cropped the sides to fit Reels, cutting the
+    // HUD corners and title. The 720x1280 design space is already 9:16,
+    // so it fills this frame exactly with no letterbox.
+    const w = 1080;
+    const h = 1920;
     const c = makeCanvas(w, h);
     const cx = c.getContext('2d', { alpha: false });
     const snap = {
       exportMode: true,
+      safeMargins: true,
       loopMode: true,
       frozenBloom: true,
       bloomAmount: bloom.to, // record the chosen state (bud or bloomed), constant = seamless
@@ -3985,7 +3995,7 @@
     const stream = c.captureStream(30);
     let rec;
     try {
-      rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8000000 } : { videoBitsPerSecond: 8000000 });
+      rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 12000000 } : { videoBitsPerSecond: 12000000 });
     } catch (err) {
       recording = false;
       setRecordingUi(false, 'Export Video');
