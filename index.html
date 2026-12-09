@@ -640,7 +640,7 @@
     50% { opacity: 0.35; transform: scale(0.78); }
   }
 
-  /* Loading screen (v46): approved grass loading on the Studio Gray
+  /* Loading screen (v47): approved grass loading on the Studio Gray
      backdrop. The grass and bees render on their own overlay canvas, so
      they can never appear in studio canvas exports. The overlay is
      removed from the DOM after fading. */
@@ -4369,11 +4369,11 @@
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
 
 
-  // Loading screen (v46): approved grass loading. BLOOM / STUDIO uses
+  // Loading screen (v47): approved grass loading. BLOOM / STUDIO uses
   // the studio's exact Text 3D grass and bee code paths, centered
-  // vertically on the Studio Gray backdrop, drifting smoothly left and
-  // right (no rotation) with both bees orbiting for about 5 seconds
-  // total. The light credit sits above the bottom progress line. Then
+  // vertically on the Studio Gray backdrop, turning only a little back
+  // and forth with both bees orbiting for about 5 seconds total. The
+  // light credit sits above the bottom progress line. Then
   // the overlay fades out, is removed from
   // the DOM (so it cannot block interaction), and the studio HUD decode
   // is armed. The overlay has its own canvas; exports render the studio
@@ -4527,26 +4527,26 @@
       loadingCtx.fillStyle = floor;
       loadingCtx.fillRect(0, ch * 0.72, cw, ch * 0.28);
 
-      // No rotation: the grass text holds a fixed front pose (totalYaw
-      // -0.50 + textYaw = 0, totalPitch 0.17 + textPitch = 0.10) and its
-      // only motion is a smooth horizontal drift. One sine cycle spans
-      // the whole progress duration, so the text starts centered, eases
-      // right, back through center, eases left, and settles centered
-      // again; sine velocity is zero at both extremes, so there is no
-      // jerk or direction snap. Amplitude is 20 design units (about
-      // 11 CSS px on a 390px phone), inside the text's side margins.
+      // Gentle rotation only: the grass text turns a little back and
+      // forth around the front pose (totalYaw -0.50 + textYaw, totalPitch
+      // 0.17 + textPitch = 0.10 fixed). One sine cycle spans the whole
+      // progress duration, so the text starts facing front, eases to a
+      // small right turn, back through front, eases to a small left
+      // turn, and settles facing front again; sine velocity is zero at
+      // both extremes, so there is no jerk or direction snap. Amplitude
+      // is 0.16 rad (about 9 degrees each way), far smaller than the old
+      // 0.55 rad sway, and there is no horizontal drift.
       const t = HUD_REDUCED_MOTION ? 2.2 : elapsedSec;
-      ctrl.textYaw = 0.50;
-      ctrl.textPitch = -0.07;
-      const driftDesign = HUD_REDUCED_MOTION
+      const yawOsc = HUD_REDUCED_MOTION
         ? 0
-        : Math.sin((elapsedSec / (DURATION / 1000)) * TAU) * 20;
+        : Math.sin((elapsedSec / (DURATION / 1000)) * TAU) * 0.16;
+      ctrl.textYaw = 0.50 + yawOsc;
+      ctrl.textPitch = -0.07;
       loadingCtx.save();
       loadingCtx.translate(cw * 0.5, ch * 0.5);
       loadingCtx.scale(sc, sc);
-      // SCREEN_CY (540) mapped to vertical screen center; drift shifts
-      // the whole word (bees included) left/right in design units.
-      loadingCtx.translate(-W * 0.5 + driftDesign, -540);
+      // SCREEN_CY (540) mapped to vertical screen center.
+      loadingCtx.translate(-W * 0.5, -540);
       // Offset into the bees' flight phase so both studio bees are
       // visibly orbiting, as in the preview.
       drawExtrudedText3D(loadingCtx, 3.4 + t * 0.9, { exportMode: true });
@@ -4566,8 +4566,8 @@
         screen.dataset.progress = String(pc);
         lastPct = pc;
       }
-      screen.dataset.yaw = '0.000';
-      screen.dataset.drift = driftDesign.toFixed(2);
+      screen.dataset.yaw = yawOsc.toFixed(3);
+      screen.dataset.drift = '0.00';
     }
 
     function reveal() {
