@@ -640,88 +640,87 @@
     50% { opacity: 0.35; transform: scale(0.78); }
   }
 
-  /* Loading screen (v42): dark navy decode overlay, DOM only so it can
-     never appear in canvas exports. Removed from the DOM after fading. */
+  /* Loading screen (v44): approved grass loading on the Studio Gray
+     backdrop. The grass and bees render on their own overlay canvas, so
+     they can never appear in studio canvas exports. The overlay is
+     removed from the DOM after fading. */
   .loading-screen {
     position: absolute;
     inset: 0;
     z-index: 50;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    background: radial-gradient(120% 90% at 50% 38%, #13294d 0%, #0a1a36 46%, #050d1f 100%);
-    color: #dbeafe;
-    font-family: Arial, Helvetica, -apple-system, "Segoe UI", sans-serif;
+    overflow: hidden;
+    background: linear-gradient(180deg, #dde1e7 0%, #e9ebee 50%, #c9cfd8 100%);
+    color: #1c2b4a;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
-    transition: opacity 0.8s ease, transform 0.8s ease;
+    transition: opacity 0.45s ease, transform 0.45s ease;
   }
   .loading-screen.is-fading {
     opacity: 0;
-    transform: scale(1.025);
+    transform: scale(1.015);
     pointer-events: none;
+  }
+  .loading-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
   }
   .loading-hud {
     position: absolute;
-    top: calc(env(safe-area-inset-top, 0px) + 18px);
+    top: max(18px, env(safe-area-inset-top, 0px));
     font-family: "Courier New", Courier, monospace;
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.14em;
-    line-height: 1.9;
-    opacity: 0.62;
+    line-height: 1.7;
     text-transform: uppercase;
-    color: #bfdbfe;
+    color: rgba(28, 43, 74, 0.82);
   }
   .loading-hud.left { left: 20px; }
   .loading-hud.right { right: 20px; text-align: right; }
-  .loading-title {
-    width: 100%;
-    text-align: center;
-    text-transform: uppercase;
-    white-space: nowrap;
-    font-size: clamp(34px, 12.4vw, 84px);
-    font-weight: 800;
-    line-height: 1;
-    letter-spacing: -0.04em;
-    user-select: none;
-  }
-  .loading-word { display: inline; white-space: nowrap; }
-  .loading-word.bloom { color: #f8fafc; }
-  .loading-word.studio { color: #4da3ff; }
-  .loading-slot { display: inline-block; text-align: center; vertical-align: baseline; }
   .loading-credit {
-    margin-top: 10px;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    color: rgba(219, 234, 254, 0.72);
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(max(26px, env(safe-area-inset-bottom, 0px)) + 44px);
     text-align: center;
+    font-size: 13px;
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    color: rgba(28, 43, 74, 0.72);
   }
-  .loading-bar-wrap { width: min(300px, 70vw); margin-top: 22px; }
+  .loading-bar-wrap {
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    bottom: max(26px, env(safe-area-inset-bottom, 0px));
+  }
   .loading-bar {
     height: 2px;
-    background: rgba(191, 219, 254, 0.22);
+    background: rgba(28, 43, 74, 0.18);
     border-radius: 2px;
     overflow: hidden;
   }
   .loading-bar i {
     display: block;
     height: 100%;
-    width: 0%;
-    background: #93c5fd;
+    width: 100%;
+    background: #2f9e44;
     border-radius: 2px;
+    transform: scaleX(0);
+    transform-origin: left center;
+    will-change: transform;
   }
   .loading-meta {
     display: flex;
     justify-content: space-between;
-    margin-top: 8px;
+    margin-top: 9px;
     font-family: "Courier New", Courier, monospace;
     font-size: 10px;
     letter-spacing: 0.18em;
     text-transform: uppercase;
-    color: #bfdbfe;
-    opacity: 0.78;
+    color: rgba(28, 43, 74, 0.62);
   }
   @media (prefers-reduced-motion: reduce) {
     .loading-screen { transition: opacity 0.15s ease; }
@@ -876,17 +875,15 @@
     </div>
   </div>
 
-  <!-- Loading overlay: decode finishes before the studio HUD decode starts. -->
+  <!-- Loading overlay: grass BLOOM STUDIO finishes before the studio HUD decode starts. -->
   <div class="loading-screen" id="loadingScreen" role="status" aria-label="Loading Bloom Studio">
+    <canvas class="loading-canvas" id="loadingCanvas" aria-hidden="true"></canvas>
     <div class="loading-hud left" aria-hidden="true">Project: Creack 001<br>Render: ASCII 3D</div>
     <div class="loading-hud right" aria-hidden="true">Grown from letters<br>Made of code</div>
-    <div class="loading-title" aria-label="Bloom Studio">
-      <span class="loading-word bloom" data-word="BLOOM" aria-hidden="true"></span><span aria-hidden="true">&nbsp;</span><span class="loading-word studio" data-word="STUDIO" aria-hidden="true"></span>
-    </div>
     <div class="loading-credit">&copy; 2026 Creack. All rights reserved.</div>
     <div class="loading-bar-wrap" aria-hidden="true">
       <div class="loading-bar"><i id="loadingFill"></i></div>
-      <div class="loading-meta"><span id="loadingStatus">Decoding letters</span><span id="loadingPct">0%</span></div>
+      <div class="loading-meta"><span id="loadingStatus">Growing grass</span><span id="loadingPct">0%</span></div>
     </div>
   </div>
 </div>
@@ -4335,6 +4332,17 @@
   }
 
   function frame(now) {
+    // The loading overlay is opaque, so do not spend the frame budget
+    // rendering thousands of ASCII glyphs behind it. Pausing the scene
+    // until reveal gives the grass loading canvas the full frame budget.
+    // Keep both clocks pinned to now so animation starts cleanly, with
+    // no time jump, as the overlay begins to fade.
+    if (document.body.dataset.loadingState === 'loading') {
+      startTime = now;
+      lastTime = now;
+      requestAnimationFrame(frame);
+      return;
+    }
     if (hudDecodeArmed && hudFirstFrameAt === null) hudFirstFrameAt = now;
     if (startTime === null) {
       startTime = now;
@@ -4361,89 +4369,199 @@
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
 
 
-  // Loading screen decode (v42, from loading-preview-v3): solid bold
-  // BLOOM (white) STUDIO (blue) on dark navy; unresolved letters show
-  // random symbols in fixed-width slots and resolve left to right over
-  // about 5 seconds. Then the overlay fades out, is removed from the
-  // DOM (so it cannot block interaction), and the studio HUD decode is
-  // armed. The overlay is DOM-only; exports render the canvas, so it
-  // never appears in PNG/video exports.
+  // Loading screen (v44): approved grass loading. BLOOM / STUDIO uses
+  // the studio's exact Text 3D grass and bee code paths, centered
+  // vertically on the Studio Gray backdrop, slowly rotating with both
+  // bees orbiting for about 3 seconds total. The light credit sits above the
+  // bottom progress line. Then the overlay fades out, is removed from
+  // the DOM (so it cannot block interaction), and the studio HUD decode
+  // is armed. The overlay has its own canvas; exports render the studio
+  // canvas, so loading can never appear in PNG/video exports.
   function startLoadingScreen() {
     const screen = document.getElementById('loadingScreen');
     if (!screen) { hudDecodeArmed = true; return; }
+    const loadingCanvas = document.getElementById('loadingCanvas');
+    const loadingCtx = loadingCanvas.getContext('2d', { alpha: false });
     const fill = document.getElementById('loadingFill');
     const pct = document.getElementById('loadingPct');
     const status = document.getElementById('loadingStatus');
-    const DURATION = 5000;
-    const HOLD = HUD_REDUCED_MOTION ? 250 : 650;
-    const START_DELAY = HUD_REDUCED_MOTION ? 0 : 300;
-    const SCRAMBLE_MS = 75;
-    const SYMBOLS = ',+>&%*#-/@=<>~^|\\!?$';
-    const NARROW_SYMBOLS = ',+><-/\\|!^=';
-    const slots = [];
-    let lastScramble = 0;
+    const DURATION = 2200; // progress; full sequence incl. delay/hold/fade is about 3s
+    const HOLD = HUD_REDUCED_MOTION ? 150 : 250;
+    const START_DELAY = HUD_REDUCED_MOTION ? 0 : 100;
     let finished = false;
+    let lastPct = -1;
+    let rafId = 0;
 
     document.body.dataset.loadingState = 'loading';
 
-    screen.querySelectorAll('.loading-word').forEach((word) => {
-      word.textContent = '';
-      word.getAttribute('data-word').split('').forEach((ch) => {
-        const slot = document.createElement('span');
-        slot.className = 'loading-slot';
-        slot.textContent = ch;
-        word.appendChild(slot);
-        slots.push({ el: slot, ch, resolved: false });
-      });
+    // Build the loading word with the exact Text 3D configuration from
+    // the approved preview, then keep references to its blade/dew arrays.
+    // The studio's own buildText3D() calls (initial setup and the Fredoka
+    // load callback) may replace the globals while loading is up, so each
+    // loading frame swaps the loading arrays in, draws, and restores the
+    // studio globals and state untouched.
+    const savedState = { ...state };
+    Object.assign(state, {
+      object: 'text3d',
+      text: 'BLOOM\nSTUDIO',
+      bgPreset: 'studio-gray',
+      customBgHex: null,
+      petalsHueOverride: null,
+      centerHueOverride: null,
+      stemHueOverride: null,
+      zoom: 100,
+      lineSpacing: 84,
+      bee: true
     });
+    buildText3D();
+    const loadingBlades = text3dBlades;
+    const loadingDews = text3dDews;
+    const loadingPalette = text3dPaletteCache;
+    Object.assign(state, savedState);
+    screen.dataset.blades = String(loadingBlades.length);
 
-    // Fixed-width slots measured from the final solid letters, so symbols
-    // decode in place without layout shifting. Refit on resize/rotate.
-    function fitSlots() {
-      slots.forEach((s) => {
-        const current = s.el.textContent;
-        s.el.style.width = 'auto';
-        s.el.textContent = s.ch;
-        s.el.style.width = s.el.getBoundingClientRect().width + 'px';
-        s.el.textContent = current;
-      });
-    }
-    fitSlots();
-    const onResize = () => fitSlots();
-    window.addEventListener('resize', onResize);
-
-    const pick = (str) => str[(Math.random() * str.length) | 0];
-
-    function render(progress, now, forceScramble) {
-      let resolvedCount = Math.floor(progress * slots.length);
-      if (progress >= 1) resolvedCount = slots.length;
-      slots.forEach((s, i) => {
-        if (i < resolvedCount) {
-          s.resolved = true;
-          if (s.el.textContent !== s.ch) s.el.textContent = s.ch;
-        } else {
-          s.resolved = false;
-        }
-      });
-      if (forceScramble || now - lastScramble >= SCRAMBLE_MS) {
-        slots.forEach((s) => {
-          if (!s.resolved) {
-            s.el.textContent = pick(s.ch === 'I' ? NARROW_SYMBOLS : SYMBOLS);
-          }
+    // If Fredoka arrives after the first build, rebuild the loading word
+    // with the real font, exactly as the preview waited for the font.
+    if (document.fonts && document.fonts.load) {
+      document.fonts.load('600 100px Fredoka').then(() => {
+        if (finished) return;
+        const currentState = { ...state };
+        const currentBlades = text3dBlades;
+        const currentDews = text3dDews;
+        const currentPalette = text3dPaletteCache;
+        Object.assign(state, {
+          object: 'text3d',
+          text: 'BLOOM\nSTUDIO',
+          bgPreset: 'studio-gray',
+          customBgHex: null,
+          petalsHueOverride: null,
+          centerHueOverride: null,
+          stemHueOverride: null,
+          zoom: 100,
+          lineSpacing: 84,
+          bee: true
         });
-        lastScramble = now;
+        buildText3D();
+        loadingBlades.splice(0, loadingBlades.length, ...text3dBlades);
+        loadingDews.splice(0, loadingDews.length, ...text3dDews);
+        loadingPalette.h = text3dPaletteCache.h;
+        loadingPalette.s = text3dPaletteCache.s;
+        text3dBlades = currentBlades;
+        text3dDews = currentDews;
+        text3dPaletteCache = currentPalette;
+        Object.assign(state, currentState);
+        screen.dataset.blades = String(loadingBlades.length);
+      }).catch(() => {});
+    }
+
+    function renderLoading(progress, elapsedSec) {
+      const cssW = Math.max(120, window.innerWidth || 390);
+      const cssH = Math.max(160, window.innerHeight || 844);
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const longEdge = Math.max(cssW, cssH) * dpr;
+      if (longEdge > 2000) dpr *= 2000 / longEdge;
+      const cw = Math.max(2, Math.round(cssW * dpr));
+      const ch = Math.max(2, Math.round(cssH * dpr));
+      if (loadingCanvas.width !== cw || loadingCanvas.height !== ch) {
+        loadingCanvas.width = cw;
+        loadingCanvas.height = ch;
       }
+
+      const currentState = { ...state };
+      const currentBlades = text3dBlades;
+      const currentDews = text3dDews;
+      const currentPalette = text3dPaletteCache;
+      const currentTextYaw = ctrl.textYaw;
+      const currentTextPitch = ctrl.textPitch;
+      Object.assign(state, {
+        object: 'text3d',
+        text: 'BLOOM\nSTUDIO',
+        bgPreset: 'studio-gray',
+        customBgHex: null,
+        petalsHueOverride: null,
+        centerHueOverride: null,
+        stemHueOverride: null,
+        zoom: 100,
+        lineSpacing: 84,
+        bee: true
+      });
+      text3dBlades = loadingBlades;
+      text3dDews = loadingDews;
+      text3dPaletteCache = loadingPalette;
+
+      // Studio Gray backdrop, glow centered on the grass text. The
+      // studio drawBackground centers its glow at design y 560; the
+      // loading text is centered on screen, so draw the same preset
+      // with the glow at screen center like the approved preview.
+      loadingCtx.setTransform(1, 0, 0, 1, 0, 0);
+      const sc = viewScaleFor(cw, ch);
+      const grad = loadingCtx.createLinearGradient(0, 0, 0, ch);
+      grad.addColorStop(0, '#dde1e7');
+      grad.addColorStop(0.5, '#e9ebee');
+      grad.addColorStop(1, '#c9cfd8');
+      loadingCtx.fillStyle = grad;
+      loadingCtx.fillRect(0, 0, cw, ch);
+      const gcx = cw * 0.5;
+      const gcy = ch * 0.5;
+      const rad = loadingCtx.createRadialGradient(gcx, gcy, 14 * sc, gcx, gcy, 460 * sc);
+      rad.addColorStop(0, 'rgba(255, 255, 255, 0.20)');
+      rad.addColorStop(0.55, 'rgba(255, 255, 255, 0.070)');
+      rad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      loadingCtx.fillStyle = rad;
+      loadingCtx.fillRect(0, 0, cw, ch);
+      const rx = cw * 0.72;
+      const ry = ch * 0.72;
+      loadingCtx.save();
+      loadingCtx.translate(gcx, gcy);
+      loadingCtx.scale(1, ry / rx);
+      const vig = loadingCtx.createRadialGradient(0, 0, rx * 0.58, 0, 0, rx);
+      vig.addColorStop(0, 'rgba(64, 72, 86, 0)');
+      vig.addColorStop(1, 'rgba(64, 72, 86, 0.22)');
+      loadingCtx.fillStyle = vig;
+      loadingCtx.fillRect(-gcx, -gcy * rx / ry, cw, ch * rx / ry);
+      loadingCtx.restore();
+      const floor = loadingCtx.createLinearGradient(0, ch * 0.72, 0, ch);
+      floor.addColorStop(0, 'rgba(64, 72, 86, 0)');
+      floor.addColorStop(1, 'rgba(64, 72, 86, 0.12)');
+      loadingCtx.fillStyle = floor;
+      loadingCtx.fillRect(0, ch * 0.72, cw, ch * 0.28);
+
+      // Slow rotation around the studio default pose, exactly as the
+      // preview: totalYaw -0.50 + textYaw sways gently, pitch follows.
+      const t = HUD_REDUCED_MOTION ? 2.2 : elapsedSec;
+      ctrl.textYaw = HUD_REDUCED_MOTION ? 0.85 : 0.50 + Math.sin(t * 0.55) * 0.55;
+      ctrl.textPitch = HUD_REDUCED_MOTION ? -0.02 : -0.07 + Math.sin(t * 0.4) * 0.04;
+      loadingCtx.save();
+      loadingCtx.translate(cw * 0.5, ch * 0.5);
+      loadingCtx.scale(sc, sc);
+      // SCREEN_CY (540) mapped to vertical screen center.
+      loadingCtx.translate(-W * 0.5, -540);
+      // Offset into the bees' flight phase so both studio bees are
+      // visibly orbiting, as in the preview.
+      drawExtrudedText3D(loadingCtx, 3.4 + t * 0.9, { exportMode: true });
+      loadingCtx.restore();
+
+      text3dBlades = currentBlades;
+      text3dDews = currentDews;
+      text3dPaletteCache = currentPalette;
+      ctrl.textYaw = currentTextYaw;
+      ctrl.textPitch = currentTextPitch;
+      Object.assign(state, currentState);
+
+      fill.style.transform = `scaleX(${progress.toFixed(5)})`;
       const pc = Math.round(progress * 100);
-      fill.style.width = pc + '%';
-      pct.textContent = pc + '%';
-      screen.dataset.decodeProgress = String(pc);
-      screen.dataset.resolvedLetters = String(resolvedCount);
+      if (pc !== lastPct) {
+        pct.textContent = pc + '%';
+        screen.dataset.progress = String(pc);
+        lastPct = pc;
+      }
+      screen.dataset.yaw = (-0.50 + (HUD_REDUCED_MOTION ? 0.85 : 0.50 + Math.sin(t * 0.55) * 0.55)).toFixed(3);
     }
 
     function reveal() {
       if (finished) return;
       finished = true;
-      window.removeEventListener('resize', onResize);
+      cancelAnimationFrame(rafId);
       // Arm the studio HUD decode as the overlay starts fading, so the
       // scramble plays visibly over the revealed studio.
       hudScramble.clear();
@@ -4454,26 +4572,27 @@
       setTimeout(() => {
         screen.remove();
         document.body.dataset.loadingState = 'done';
-      }, HUD_REDUCED_MOTION ? 200 : 850);
+      }, HUD_REDUCED_MOTION ? 200 : 500);
     }
 
     function settle() {
-      render(1, performance.now(), false);
+      renderLoading(1, DURATION / 1000);
       status.textContent = 'In bloom';
       setTimeout(reveal, HOLD);
     }
 
-    render(0, performance.now(), true);
+    renderLoading(0, 0);
     setTimeout(() => {
       if (HUD_REDUCED_MOTION) { settle(); return; }
       const start = performance.now();
       function step(now) {
-        const progress = Math.min(1, (now - start) / DURATION);
-        render(progress, now, false);
-        if (progress < 1) requestAnimationFrame(step);
+        const elapsed = now - start;
+        const progress = Math.min(1, Math.max(0, elapsed / DURATION));
+        renderLoading(progress, elapsed / 1000);
+        if (progress < 1) rafId = requestAnimationFrame(step);
         else settle();
       }
-      requestAnimationFrame(step);
+      rafId = requestAnimationFrame(step);
     }, START_DELAY);
   }
 
