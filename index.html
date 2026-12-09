@@ -639,6 +639,93 @@
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.35; transform: scale(0.78); }
   }
+
+  /* Loading screen (v42): dark navy decode overlay, DOM only so it can
+     never appear in canvas exports. Removed from the DOM after fading. */
+  .loading-screen {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: radial-gradient(120% 90% at 50% 38%, #13294d 0%, #0a1a36 46%, #050d1f 100%);
+    color: #dbeafe;
+    font-family: Arial, Helvetica, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    transition: opacity 0.8s ease, transform 0.8s ease;
+  }
+  .loading-screen.is-fading {
+    opacity: 0;
+    transform: scale(1.025);
+    pointer-events: none;
+  }
+  .loading-hud {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 18px);
+    font-family: "Courier New", Courier, monospace;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    line-height: 1.9;
+    opacity: 0.62;
+    text-transform: uppercase;
+    color: #bfdbfe;
+  }
+  .loading-hud.left { left: 20px; }
+  .loading-hud.right { right: 20px; text-align: right; }
+  .loading-title {
+    width: 100%;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+    font-size: clamp(34px, 12.4vw, 84px);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    user-select: none;
+  }
+  .loading-word { display: inline; white-space: nowrap; }
+  .loading-word.bloom { color: #f8fafc; }
+  .loading-word.studio { color: #4da3ff; }
+  .loading-slot { display: inline-block; text-align: center; vertical-align: baseline; }
+  .loading-credit {
+    margin-top: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: rgba(219, 234, 254, 0.72);
+    text-align: center;
+  }
+  .loading-bar-wrap { width: min(300px, 70vw); margin-top: 22px; }
+  .loading-bar {
+    height: 2px;
+    background: rgba(191, 219, 254, 0.22);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .loading-bar i {
+    display: block;
+    height: 100%;
+    width: 0%;
+    background: #93c5fd;
+    border-radius: 2px;
+  }
+  .loading-meta {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    font-family: "Courier New", Courier, monospace;
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #bfdbfe;
+    opacity: 0.78;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .loading-screen { transition: opacity 0.15s ease; }
+  }
 </style>
 </head>
 <body>
@@ -786,6 +873,20 @@
         </div>
         <button class="download-btn secondary" id="transparentPngBtn" type="button">Transparent PNG</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Loading overlay: decode finishes before the studio HUD decode starts. -->
+  <div class="loading-screen" id="loadingScreen" role="status" aria-label="Loading Bloom Studio">
+    <div class="loading-hud left" aria-hidden="true">Project: Creack 001<br>Render: ASCII 3D</div>
+    <div class="loading-hud right" aria-hidden="true">Grown from letters<br>Made of code</div>
+    <div class="loading-title" aria-label="Bloom Studio">
+      <span class="loading-word bloom" data-word="BLOOM" aria-hidden="true"></span><span aria-hidden="true">&nbsp;</span><span class="loading-word studio" data-word="STUDIO" aria-hidden="true"></span>
+    </div>
+    <div class="loading-credit">&copy; 2026 Creack. All rights reserved.</div>
+    <div class="loading-bar-wrap" aria-hidden="true">
+      <div class="loading-bar"><i id="loadingFill"></i></div>
+      <div class="loading-meta"><span id="loadingStatus">Decoding letters</span><span id="loadingPct">0%</span></div>
     </div>
   </div>
 </div>
@@ -1329,18 +1430,18 @@
       // Exact v5 Blue Bloom: 5 curved petals, length ~190, folded deeper inward at rest
       const baseA = (k / 5) * TAU - Math.PI * 0.5 + Math.sin(k * 2.1) * 0.025;
       const rBase = 14.0;
-      const petalLen = 190.0 + breath * 8.0 + bloomOpen * 18.0;
+      const petalLen = 190.0 + breath * 8.0 + bloomOpen * 2.0;
       const petalMaxW = 84.0 + breath * 3.5 + bloomOpen * 10.0;
 
       // Deeper inward bud-like folding at rest; unfolds smoothly outward over 5s re-bloom
-      const bend = lerp(0.58, 0.96, fold) - breath * 0.06; // open: gentle cup, never flat
+      const bend = lerp(0.54, 0.96, fold) - breath * 0.06; // open: compact, not too wide; tips reflex outward
       const archA = u * bend * 1.16;
-      const r = rBase + petalLen * (u * Math.cos(archA * 0.65) - 0.11 * fold * u * u * u - 0.022 * bloomOpen * u * u * u * u);
+      const r = rBase + petalLen * (u * Math.cos(archA * 0.65) - 0.11 * fold * u * u * u + 0.005 * bloomOpen * u * u * u * u);
       const wProfile = Math.pow(Math.sin(u * Math.PI), 0.52) * (0.52 + 0.58 * Math.sin(u * Math.PI * 0.72));
       const lateral = v * petalMaxW * wProfile * (0.88 + 0.14 * bloomOpen);
 
-      const zLong = petalLen * (Math.sin(archA * 0.74) * (0.64 + 0.16 * fold) - bloomOpen * 0.06 * u * u * u);
-      const zCross = (22.0 * fold + 18.0 * bloomOpen) * v * v * Math.sin(u * Math.PI);
+      const zLong = petalLen * (Math.sin(archA * 0.74) * (0.64 + 0.16 * fold) - bloomOpen * (0.10 * u * u * u + 0.20 * u * u * u * u * u * u));
+      const zCross = (22.0 * fold + 15.0 * bloomOpen) * v * v * Math.sin(u * Math.PI);
       const zLayer = (k % 2 === 0 ? 2.8 : -2.8) * (1.0 - u * 0.5);
 
       const ca = Math.cos(baseA), sa = Math.sin(baseA);
@@ -1355,18 +1456,18 @@
       const isInner = s.ring === 1;
       const baseA = (k / 3) * TAU - Math.PI * 0.5 + (isInner ? Math.PI / 3 : 0);
       const rBase = isInner ? 10.0 : 16.0;
-      const petalLen = (isInner ? 196.0 : 206.0) + breath * 7.0 + bloomOpen * 26.0;
+      const petalLen = (isInner ? 196.0 : 206.0) + breath * 7.0 + bloomOpen * 8.0;
       const petalMaxW = (isInner ? 64.0 : 72.0) + bloomOpen * 10.0;
 
       // Deep goblet curl inward at rest; cups open gracefully on tap
-      const bend = lerp(0.54, 1.18, fold) - breath * 0.05;
+      const bend = lerp(0.55, 1.18, fold) - breath * 0.05;
       const archA = u * bend * 1.12;
-      const r = rBase + petalLen * (u * Math.cos(archA * 0.74) - 0.16 * fold * u * u * u);
+      const r = rBase + petalLen * (u * Math.cos(archA * 0.74) - 0.16 * fold * u * u * u + 0.005 * bloomOpen * u * u * u * u);
       const wProfile = Math.sin(Math.pow(u, 0.76) * Math.PI);
       const lateral = v * petalMaxW * wProfile;
 
-      const zLong = petalLen * (Math.sin(archA * 0.80) * (0.76 + 0.14 * fold) - bloomOpen * 0.04 * u * u * u);
-      const zCross = (24.0 * fold + 16.0 * bloomOpen) * v * v * Math.sin(u * Math.PI);
+      const zLong = petalLen * (Math.sin(archA * 0.80) * (0.76 + 0.14 * fold) - bloomOpen * (0.07 * u * u * u + 0.15 * u * u * u * u * u * u));
+      const zCross = (24.0 * fold + 13.0 * bloomOpen) * v * v * Math.sin(u * Math.PI);
       const zLayer = isInner ? 6.0 : -4.0;
 
       const ca = Math.cos(baseA), sa = Math.sin(baseA);
@@ -1380,19 +1481,19 @@
       // Daisy: 16 thin white petals cupping gently inward at rest, flaring wide open on re-bloom
       const baseA = (k / 16) * TAU - Math.PI * 0.5;
       const rBase = 34.0 - 17.0 * fold; // petal ring pulls in tight when budded
-      const petalLen = 172.0 + breath * 8.0 + bloomOpen * 28.0;
+      const petalLen = 172.0 + breath * 8.0 + bloomOpen * 10.0;
       const petalMaxW = 22.0 + bloomOpen * 3.0;
 
       // Bud fold as deep as tulip/rose: petals curl up and inward into a
       // closed bud silhouette instead of staying a shallow cup.
-      const bend = lerp(0.44, 1.14, fold) - breath * 0.05;
+      const bend = lerp(0.42, 1.14, fold) - breath * 0.05;
       const archA = u * bend * 1.12;
-      const r = rBase + petalLen * (u * Math.cos(archA * lerp(0.58, 0.74, fold)) - 0.17 * fold * u * u * u);
+      const r = rBase + petalLen * (u * Math.cos(archA * lerp(0.58, 0.74, fold)) - 0.17 * fold * u * u * u + 0.005 * bloomOpen * u * u * u * u);
       const wProfile = Math.pow(Math.sin(u * Math.PI), 0.65);
       const lateral = v * petalMaxW * wProfile * (1.0 - 0.45 * fold);
 
-      const zLong = petalLen * (Math.sin(archA * lerp(0.70, 0.82, fold)) * (0.56 + 0.30 * fold) - bloomOpen * 0.06 * u * u * u);
-      const zCross = (11.0 + 11.0 * fold) * v * v * Math.sin(u * Math.PI);
+      const zLong = petalLen * (Math.sin(archA * lerp(0.70, 0.82, fold)) * (0.56 + 0.30 * fold) - bloomOpen * (0.10 * u * u * u + 0.20 * u * u * u * u * u * u));
+      const zCross = (9.0 + 13.0 * fold) * v * v * Math.sin(u * Math.PI);
       const zLayer = (k % 2 === 0 ? 2.5 : -2.5) * (1.0 - u * 0.4);
 
       const ca = Math.cos(baseA), sa = Math.sin(baseA);
@@ -1407,19 +1508,19 @@
       const isFront = s.ring === 1;
       const baseA = (k / 9) * TAU - Math.PI * 0.5 + (isFront ? Math.PI / 9 : 0);
       const rBase = 62.0 - 31.0 * fold; // petal ring pulls in tight when budded
-      const petalLen = (isFront ? 148.0 : 158.0) + breath * 7.0 + bloomOpen * 26.0;
+      const petalLen = (isFront ? 148.0 : 158.0) + breath * 7.0 + bloomOpen * 8.0;
       const petalMaxW = 30.0 + bloomOpen * 4.0;
 
       // Bud fold as deep as tulip/rose: petals curl up and inward into a
       // closed bud silhouette instead of staying a shallow cup.
-      const bend = lerp(0.42, 1.10, fold) - breath * 0.05;
+      const bend = lerp(0.41, 1.10, fold) - breath * 0.05;
       const archA = u * bend * 1.10;
-      const r = rBase + petalLen * (u * Math.cos(archA * lerp(0.56, 0.72, fold)) - 0.17 * fold * u * u * u);
+      const r = rBase + petalLen * (u * Math.cos(archA * lerp(0.56, 0.72, fold)) - 0.17 * fold * u * u * u + 0.005 * bloomOpen * u * u * u * u);
       const wProfile = Math.pow(Math.sin(u * Math.PI), 0.72) * (1.0 - 0.16 * u);
       const lateral = v * petalMaxW * wProfile * (1.0 - 0.45 * fold);
 
-      const zLong = petalLen * (Math.sin(archA * lerp(0.68, 0.80, fold)) * (0.54 + 0.30 * fold) - bloomOpen * 0.06 * u * u * u);
-      const zCross = (13.0 + 9.0 * fold) * v * v * Math.sin(u * Math.PI);
+      const zLong = petalLen * (Math.sin(archA * lerp(0.68, 0.80, fold)) * (0.54 + 0.30 * fold) - bloomOpen * (0.10 * u * u * u + 0.20 * u * u * u * u * u * u));
+      const zCross = (10.0 + 12.0 * fold) * v * v * Math.sin(u * Math.PI);
       const zLayer = isFront ? 5.0 : -5.0;
 
       const ca = Math.cos(baseA), sa = Math.sin(baseA);
@@ -1435,21 +1536,21 @@
     const angleShift = ring === 0 ? 0 : (ring === 1 ? 0.42 : -0.35);
     const baseA = (k / count) * TAU - Math.PI * 0.5 + angleShift;
     const rBase = ring === 0 ? 28.0 : (ring === 1 ? 18.0 : 9.0);
-    const petalLen = (ring === 0 ? 168.0 : (ring === 1 ? 128.0 : 88.0)) + breath * 6.0 + bloomOpen * (ring === 0 ? 32.0 : 20.0);
+    const petalLen = (ring === 0 ? 168.0 : (ring === 1 ? 128.0 : 88.0)) + breath * 6.0 + bloomOpen * (ring === 0 ? 12.0 : 6.0);
     const petalMaxW = (ring === 0 ? 84.0 : (ring === 1 ? 66.0 : 48.0)) + bloomOpen * 8.0;
 
     // Inner rings fold deeper/tighter than outer rings; all open gracefully on tap
     const ringFold = clamp01(fold + ring * 0.16);
-    const bend = lerp(0.52, 1.08, ringFold) - breath * 0.05;
+    const bend = lerp(0.53, 1.08, ringFold) - breath * 0.05;
     const archA = u * bend * 1.15;
-    const r = rBase + petalLen * (u * Math.cos(archA * 0.68) - 0.14 * ringFold * u * u * u);
+    const r = rBase + petalLen * (u * Math.cos(archA * 0.68) - 0.14 * ringFold * u * u * u + 0.005 * bloomOpen * u * u * u * u);
     const wProfile = Math.pow(Math.sin(u * Math.PI), 0.50);
     const lateral = v * petalMaxW * wProfile;
 
     const zBaseOff = ring * 14.0;
-    const reflex = ring === 0 ? 0.07 : (ring === 1 ? 0.05 : 0.04);
+    const reflex = ring === 0 ? 0.24 : (ring === 1 ? 0.17 : 0.08);
     const zLong = zBaseOff + petalLen * (Math.sin(archA * 0.76) * (0.68 + 0.14 * ringFold) - bloomOpen * reflex * u * u * u);
-    const zCross = (16.0 * ringFold + 14.0) * v * v * Math.sin(u * Math.PI);
+    const zCross = (20.0 * ringFold + 11.0) * v * v * Math.sin(u * Math.PI);
 
     const ca = Math.cos(baseA), sa = Math.sin(baseA);
     out.x = r * ca - lateral * sa;
@@ -3079,9 +3180,14 @@
   // not at script parse / first draw call, so a heavy first paint on
   // phones cannot eat the whole effect before it is visible.
   let hudFirstFrameAt = null;
+  // The studio HUD decode is armed only when the loading overlay starts
+  // fading out, so its scramble is visible instead of finishing hidden
+  // behind the loading screen.
+  let hudDecodeArmed = false;
 
   function scrambleLine(key, text, staggerIdx) {
     if (HUD_REDUCED_MOTION) return text;
+    if (!hudDecodeArmed) return text;
     const now = performance.now();
     const epoch = hudFirstFrameAt === null ? now : hudFirstFrameAt;
     let entry = hudScramble.get(key);
@@ -4229,7 +4335,7 @@
   }
 
   function frame(now) {
-    if (hudFirstFrameAt === null) hudFirstFrameAt = now;
+    if (hudDecodeArmed && hudFirstFrameAt === null) hudFirstFrameAt = now;
     if (startTime === null) {
       startTime = now;
       lastTime = now;
@@ -4254,7 +4360,125 @@
   window.addEventListener('orientationchange', () => setTimeout(onViewportChange, 120));
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
 
+
+  // Loading screen decode (v42, from loading-preview-v3): solid bold
+  // BLOOM (white) STUDIO (blue) on dark navy; unresolved letters show
+  // random symbols in fixed-width slots and resolve left to right over
+  // about 5 seconds. Then the overlay fades out, is removed from the
+  // DOM (so it cannot block interaction), and the studio HUD decode is
+  // armed. The overlay is DOM-only; exports render the canvas, so it
+  // never appears in PNG/video exports.
+  function startLoadingScreen() {
+    const screen = document.getElementById('loadingScreen');
+    if (!screen) { hudDecodeArmed = true; return; }
+    const fill = document.getElementById('loadingFill');
+    const pct = document.getElementById('loadingPct');
+    const status = document.getElementById('loadingStatus');
+    const DURATION = 5000;
+    const HOLD = HUD_REDUCED_MOTION ? 250 : 650;
+    const START_DELAY = HUD_REDUCED_MOTION ? 0 : 300;
+    const SCRAMBLE_MS = 75;
+    const SYMBOLS = ',+>&%*#-/@=<>~^|\\!?$';
+    const NARROW_SYMBOLS = ',+><-/\\|!^=';
+    const slots = [];
+    let lastScramble = 0;
+    let finished = false;
+
+    document.body.dataset.loadingState = 'loading';
+
+    screen.querySelectorAll('.loading-word').forEach((word) => {
+      word.textContent = '';
+      word.getAttribute('data-word').split('').forEach((ch) => {
+        const slot = document.createElement('span');
+        slot.className = 'loading-slot';
+        slot.textContent = ch;
+        word.appendChild(slot);
+        slots.push({ el: slot, ch, resolved: false });
+      });
+    });
+
+    // Fixed-width slots measured from the final solid letters, so symbols
+    // decode in place without layout shifting. Refit on resize/rotate.
+    function fitSlots() {
+      slots.forEach((s) => {
+        const current = s.el.textContent;
+        s.el.style.width = 'auto';
+        s.el.textContent = s.ch;
+        s.el.style.width = s.el.getBoundingClientRect().width + 'px';
+        s.el.textContent = current;
+      });
+    }
+    fitSlots();
+    const onResize = () => fitSlots();
+    window.addEventListener('resize', onResize);
+
+    const pick = (str) => str[(Math.random() * str.length) | 0];
+
+    function render(progress, now, forceScramble) {
+      let resolvedCount = Math.floor(progress * slots.length);
+      if (progress >= 1) resolvedCount = slots.length;
+      slots.forEach((s, i) => {
+        if (i < resolvedCount) {
+          s.resolved = true;
+          if (s.el.textContent !== s.ch) s.el.textContent = s.ch;
+        } else {
+          s.resolved = false;
+        }
+      });
+      if (forceScramble || now - lastScramble >= SCRAMBLE_MS) {
+        slots.forEach((s) => {
+          if (!s.resolved) {
+            s.el.textContent = pick(s.ch === 'I' ? NARROW_SYMBOLS : SYMBOLS);
+          }
+        });
+        lastScramble = now;
+      }
+      const pc = Math.round(progress * 100);
+      fill.style.width = pc + '%';
+      pct.textContent = pc + '%';
+      screen.dataset.decodeProgress = String(pc);
+      screen.dataset.resolvedLetters = String(resolvedCount);
+    }
+
+    function reveal() {
+      if (finished) return;
+      finished = true;
+      window.removeEventListener('resize', onResize);
+      // Arm the studio HUD decode as the overlay starts fading, so the
+      // scramble plays visibly over the revealed studio.
+      hudScramble.clear();
+      hudFirstFrameAt = performance.now();
+      hudDecodeArmed = true;
+      document.body.dataset.loadingState = 'revealing';
+      screen.classList.add('is-fading');
+      setTimeout(() => {
+        screen.remove();
+        document.body.dataset.loadingState = 'done';
+      }, HUD_REDUCED_MOTION ? 200 : 850);
+    }
+
+    function settle() {
+      render(1, performance.now(), false);
+      status.textContent = 'In bloom';
+      setTimeout(reveal, HOLD);
+    }
+
+    render(0, performance.now(), true);
+    setTimeout(() => {
+      if (HUD_REDUCED_MOTION) { settle(); return; }
+      const start = performance.now();
+      function step(now) {
+        const progress = Math.min(1, (now - start) / DURATION);
+        render(progress, now, false);
+        if (progress < 1) requestAnimationFrame(step);
+        else settle();
+      }
+      requestAnimationFrame(step);
+    }, START_DELAY);
+  }
+
   // Initial setup
+  startLoadingScreen();
   panelPreview.sheetFraction = clamp((sheet.offsetHeight || view.cssH * 0.44) / Math.max(1, view.cssH), 0.2, 0.62);
   syncBeeUi();
   syncColorWellSwatches();
