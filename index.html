@@ -104,7 +104,7 @@
     margin: 0 auto;
     width: min(calc(100% - 20px), 520px);
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-    max-height: min(58dvh, calc(100% - 24px - env(safe-area-inset-bottom, 0px)));
+    max-height: min(44dvh, calc(100% - 24px - env(safe-area-inset-bottom, 0px)));
     display: flex;
     flex-direction: column;
     backdrop-filter: blur(26px) saturate(170%);
@@ -3481,7 +3481,7 @@
   function setSheetOpen(open) {
     sheetOpen = Boolean(open);
     panelPreview.target = sheetOpen ? 1 : 0;
-    panelPreview.sheetFraction = clamp((sheet.offsetHeight || view.cssH * 0.58) / Math.max(1, view.cssH), 0.2, 0.62);
+    panelPreview.sheetFraction = clamp((sheet.offsetHeight || view.cssH * 0.44) / Math.max(1, view.cssH), 0.2, 0.62);
     stopSheetDrag();
     if (sheetSettleTimer) { clearTimeout(sheetSettleTimer); sheetSettleTimer = null; }
     const sheetH = Math.max(240, sheet.offsetHeight || 420);
@@ -4125,7 +4125,7 @@
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
 
   // Initial setup
-  panelPreview.sheetFraction = clamp((sheet.offsetHeight || view.cssH * 0.58) / Math.max(1, view.cssH), 0.2, 0.62);
+  panelPreview.sheetFraction = clamp((sheet.offsetHeight || view.cssH * 0.44) / Math.max(1, view.cssH), 0.2, 0.62);
   syncBeeUi();
   syncColorWellSwatches();
   syncSheetTheme();
