@@ -2457,8 +2457,11 @@
     }
 
     const maskArea = maskSamples4 * 16;
-    const frontStep = clamp(Math.sqrt(maskArea / 4000), 3.4, 5.4);
-    const backStep = frontStep * 1.24;
+    // v35: denser jittered-grid sampling. The old ~4000-blade budget spread
+    // too thin over three stacked lines (step hit the 5.4 cap), leaving bald
+    // holes where background showed through the letter bodies.
+    const frontStep = clamp(Math.sqrt(maskArea / 8200), 2.7, 3.9);
+    const backStep = frontStep * 1.18;
 
     const blades = [];
     const rand = mulberry32(3101 + totalCharsCount * 29 + numLines * 13);
@@ -2547,7 +2550,7 @@
 
           const len = inCounter
             ? (2.8 + rand() * 2.0)
-            : (4.6 + info.p * 5.0) * (0.86 + rand() * 0.28);
+            : (5.2 + info.p * 5.4) * (0.86 + rand() * 0.28);
 
           pushPillowBlade(lx, ly, zFront, nx, ny, nz, info.p, len, true, false, inCounter);
 
@@ -2780,7 +2783,7 @@
 
       if (bl.isUnderlay && !bl.inCounter) {
         // Soft dense dark-moss root cushion so zero gaps peek through at any angle
-        pillowUnderlay[zBand][lBaseIdx].push(sx0, sy0, sx0 + (sx1 - sx0) * 0.32 + 0.1, sy0 + (sy1 - sy0) * 0.32 + 0.1);
+        pillowUnderlay[zBand][lBaseIdx].push(sx0, sy0, sx0 + (sx1 - sx0) * 0.60 + 0.1, sy0 + (sy1 - sy0) * 0.60 + 0.1);
       }
       pillowBase[zBand][lBaseIdx].push(sx0, sy0, sx1, sy1);
       pillowTip[zBand][lTipIdx].push(sx1, sy1, sx2, sy2);
@@ -2805,9 +2808,9 @@
     // 4. Draw all Z-depth bands strictly far-to-near (Painter's Algorithm)
     ctx.save();
     ctx.lineCap = 'round';
-    const baseW = Math.max(1.2, 1.70 * zoomScale);
-    const tipW = Math.max(1.0, 1.38 * zoomScale);
-    const cushionW = Math.max(3.6, 6.2 * zoomScale);
+    const baseW = Math.max(1.4, 2.15 * zoomScale);
+    const tipW = Math.max(1.15, 1.70 * zoomScale);
+    const cushionW = Math.max(4.2, 7.4 * zoomScale);
 
     for (let zb = 0; zb < PILLOW_ZBANDS; zb++) {
       const uArr = pillowUnderlay[zb];
