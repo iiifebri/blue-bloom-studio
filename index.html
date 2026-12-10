@@ -1635,8 +1635,7 @@
   const BEE_HL = 21.0;
   const BEE_ORBIT_R = { 'blue-bloom': 275, tulip: 250, daisy: 285, sunflower: 305, rose: 262, text3d: 335 };
   const BEE_LIFT = { 'blue-bloom': 175, tulip: 215, daisy: 130, sunflower: 130, rose: 165, text3d: 135 };
-  const BEE_RAMPS = ['.:+*o0O8%#@', '%#@&8', '.:-~', '.:;', '.*',
-    ':+=*oO0@#', '.:-~=/\\', '=-~#%@', '~+oO*@#']; // 5-8: agy companion ramps
+  const BEE_RAMPS = ['.:+*o0O8%#@', '%#@&8', '.:-~', '.:;', '.*'];
 
   // Bee variants, deliberately out of sync: bee 2 runs half a loop behind, on a
   // tighter/higher orbit with different wobble phase, rest heading and landing
@@ -1713,341 +1712,10 @@
   }
 
 
-  // ---- v52: agy companions (companions-agy-preview.html, Ham approved
-  // "Pake ini aja") ported onto the exact bee orbit/frame. Templates and
-  // emitters below are agy's; only pose/frame/ramp mapping adapted.
-  // Paper plane ASCII preview is separate, NOT integrated here.
-  const BFLY_BODY = [];
-  (function buildButterflyBody() {
-    let id = 110000;
-    function radiusAt(f) {
-      // f in [-24, +22]
-      if (f > 14.5) {
-        // distinct rounded head centered at f = +18.2
-        const u = (f - 18.2) / 3.9;
-        return u * u >= 1 ? 0 : 3.4 * Math.sqrt(1 - u * u);
-      }
-      if (f > 3.0) {
-        // slim thorax centered at f = +8.8
-        const u = (f - 8.8) / 6.2;
-        return 4.3 * Math.sqrt(Math.max(0.28, 1 - u * u * 0.85));
-      }
-      // slim graceful tapered abdomen from f = +3 back to f = -24
-      const t = (3.0 - f) / 27.0; // 0 at waist, 1 at tail tip
-      return 3.15 * Math.sin(Math.PI * (0.14 + 0.84 * Math.pow(1 - t, 0.72))) * (1 - 0.52 * t * t);
-    }
-
-    let ringIdx = 0;
-    for (let f = -23.5; f <= 21.6; f += 2.35, ringIdx++) {
-      const rho = radiusAt(f);
-      if (rho < 0.55) continue;
-      const n = f > 14.5 ? 7 : (f > 3.0 ? 8 : 7);
-      const isHead = f > 14.5;
-      const isThorax = f > 3.0 && f <= 14.5;
-      const band = Math.floor((f + 26) / 4.2) % 2 === 0;
-      for (let j = 0; j < n; j++) {
-        const th = (j / n) * TAU + (ringIdx % 2) * (Math.PI / n);
-        const h = hashInt(id++);
-        BFLY_BODY.push({
-          f,
-          rho,
-          cu: Math.cos(th),
-          cr: Math.sin(th),
-          isHead,
-          isThorax,
-          band,
-          seed: h
-        });
-      }
-    }
-  })();
-
-  // Two large rounded wing pair grids (forewing + hindwing) sampled uniformly inside organic contours
-  const BFLY_FOREWING = [];
-  const BFLY_HINDWING = [];
-  (function buildButterflyWings() {
-    let id = 210000;
-
-    function sampleWing(targetArr, cfg) {
-      const { sc, fc, rot, a, b, taper, scallopAmp, scallopFreq, step, isFore } = cfg;
-      const cosR = Math.cos(rot), sinR = Math.sin(rot);
-      let row = 0;
-      for (let y = -b * 1.25; y <= b * 1.25; y += step * 0.88, row++) {
-        const xOff = (row % 2) * (step * 0.5);
-        for (let x = -a * 1.1; x <= a * 1.1; x += step) {
-          const lx = x + xOff;
-          const ly = y;
-          const rx = lx / a;
-          // Organic teardrop breadth: narrower toward hinge (rx < 0), broad & rounded outward (rx > 0)
-          const widthMul = clamp(0.84 + taper * rx, 0.44, 1.18);
-          const ry = ly / (b * widthMul);
-          const rad = Math.hypot(rx, ry);
-          const ang = Math.atan2(ry, rx);
-          // Gentle scalloped outer edge only on outer margin (rx > 0.1)
-          const outerW = smoothstep(0.05, 0.55, rx);
-          const lim = 1.0 + scallopAmp * outerW * Math.cos(scallopFreq * ang);
-          if (rad > lim) continue;
-
-          // Transform into (s = outward span, f = forward along body)
-          const s = sc + lx * cosR - ly * sinR;
-          const f = fc + lx * sinR + ly * cosR;
-          if (s < 1.8) continue;
-
-          const edgeDist = clamp01((lim - rad) / lim);
-          const uSpan = clamp01(s / 62.0);
-          const h = hashInt(id++);
-
-          // Vein detection (radial lines fanning from hinge)
-          const hingeAng = Math.atan2(f - (isFore ? 8 : -2), s);
-          const veinWave = Math.abs(Math.sin((hingeAng + 0.9) * (isFore ? 6.2 : 5.4)));
-          const isVein = veinWave > 0.94 && edgeDist > 0.14 && s > 10;
-
-          // Subtle luminous eyespot accent in upper outer wing
-          const spotDx = rx - (isFore ? 0.42 : 0.34);
-          const spotDy = ry - (isFore ? 0.18 : -0.14);
-          const spotD = Math.hypot(spotDx * 1.1, spotDy * 1.35);
-
-          // Pearl marginal dots spaced cleanly along the dark outer rim
-          const isBorder = edgeDist < 0.17 && rx > -0.42;
-          const isPearlDot = isBorder && edgeDist > 0.045 && edgeDist < 0.125 && outerW > 0.25 &&
-            (Math.sin(ang * (isFore ? 11.0 : 9.0)) > 0.72);
-
-          targetArr.push({
-            s, f, uSpan, rx, ry, edgeDist, isBorder, isPearlDot, isVein, spotD, seed: h
-          });
-        }
-      }
-    }
-
-    // Forewing: large rounded upper pair sweeping forward & out
-    sampleWing(BFLY_FOREWING, {
-      sc: 31.0, fc: 19.0, rot: 0.27,
-      a: 31.5, b: 21.2, taper: 0.30,
-      scallopAmp: 0.032, scallopFreq: 6.0,
-      step: 4.15, isFore: true
-    });
-
-    // Hindwing: large rounded lower pair sweeping back & out, leaving a clear waist notch
-    sampleWing(BFLY_HINDWING, {
-      sc: 23.8, fc: -16.8, rot: -0.54,
-      a: 25.5, b: 19.0, taper: 0.24,
-      scallopAmp: 0.044, scallopFreq: 7.0,
-      step: 4.15, isFore: false
-    });
-  })();
-
-  // =========================================================================
-  // CREATURE 1 EMITTER: BUTTERFLY
-  // =========================================================================
-
-  function emitAgyButterfly(tb, p0, F, U, Rt, emit) {
-    const loopPh = tb / LOOP_DURATION;
-
-    // Graceful buoyant wingbeat (~2.0 Hz = 20 cycles per 10s loop, seamless)
-    // At t = 0, sin(0.28) -> wings gracefully ~3/4 spread wide for instant iconic readability!
-    const flapCycle = loopPh * 20.0 * TAU + 0.34;
-    // Asymmetric butterfly flap: smooth buoyant downstroke + slight lofty pause near open spread
-    const rawWave = Math.sin(flapCycle) - 0.16 * Math.sin(flapCycle * 2.0);
-    // Oscillates cleanly between -0.16 rad (gentle downstroke) and +0.86 rad (high V-upstroke)
-    const flapAngle = 0.30 + 0.48 * rawWave;
-    const flapVel = Math.cos(flapCycle) - 0.32 * Math.cos(flapCycle * 2.0);
-    const tipLag = 0.24 * flapVel;
-
-    // Buoyant lift coupled to wing downstroke
-    const buoyY = Math.cos(flapCycle) * 4.2;
-
-    function toWorld(f, u, r) {
-      f -= 6.0; // center body/antennae on the bee orbit point
-      return [
-        p0[0] + U[0] * buoyY + F[0] * f + U[0] * u + Rt[0] * r,
-        p0[1] + U[1] * buoyY + F[1] * f + U[1] * u + Rt[1] * r,
-        p0[2] + U[2] * buoyY + F[2] * f + U[2] * u + Rt[2] * r
-      ];
-    }
-
-    // 1. Slim dark plum body (high contrast against pastel pink/purple wings)
-    for (let i = 0; i < BFLY_BODY.length; i++) {
-      const b = BFLY_BODY[i];
-      const du = b.cu * b.rho * 0.92;
-      const dr = b.cr * b.rho;
-      const p = toWorld(b.f, du, dr);
-      const nx = U[0] * b.cu + Rt[0] * b.cr;
-      const ny = U[1] * b.cu + Rt[1] * b.cr;
-      const nz = U[2] * b.cu + Rt[2] * b.cr;
-
-      let hue, sat, baseL, sz, rampId;
-      if (b.isHead) {
-        hue = 294; sat = 46; baseL = 26; sz = 8.4; rampId = 1;
-      } else if (b.isThorax) {
-        hue = 304 + (b.seed % 7) - 3; sat = 52; baseL = 33; sz = 8.8; rampId = 0;
-      } else {
-        // Slim banded abdomen: deep plum with crisp lilac-pink rings for sky contrast
-        hue = b.band ? 292 : 322;
-        sat = b.band ? 48 : 66;
-        baseL = b.band ? 29 : 56;
-        sz = 7.8;
-        rampId = b.band ? 1 : 0;
-      }
-      emit(p[0], p[1], p[2], nx, ny, nz, sz, hue, sat, baseL, rampId, b.seed, 1.0, false, loopPh, 1.2);
-    }
-
-    // 2. Glossy eyes + long graceful curved club antennae
-    for (let sgn = -1; sgn <= 1; sgn += 2) {
-      // Bright-glinted eye on each side of head
-      const ePos = toWorld(19.6, 1.8, sgn * 3.1);
-      emit(ePos[0], ePos[1], ePos[2], U[0] * 0.5 + Rt[0] * sgn * 0.8, U[1] * 0.5 + Rt[1] * sgn * 0.8, U[2] * 0.5 + Rt[2] * sgn * 0.8,
-        7.6, 326, 78, 86, 4, 301 + sgn, 1.0, false, loopPh, 1.8);
-
-      // Antenna stalk: 10 points sweeping gracefully forward, slightly up, and curving outward
-      const antSteps = 9;
-      for (let k = 0; k <= antSteps; k++) {
-        const t = k / antSteps;
-        const af = 21.0 + t * 23.5;
-        const au = 1.8 + Math.sin(t * Math.PI * 0.85) * 6.5;
-        const ar = sgn * (1.8 + 14.5 * Math.pow(t, 1.38));
-        const ap = toWorld(af, au, ar);
-        emit(ap[0], ap[1], ap[2], U[0], U[1], U[2],
-          6.8, lerp(296, 328, t), 58, lerp(44, 68, t), 3, 410 + k * 7 + (sgn > 0 ? 100 : 0),
-          0.96, true, loopPh, 1.6);
-      }
-
-      // Unmistakable bulbous club tip at antenna end (multi-glyph cluster for readability at small size!)
-      const cf = 45.2, cu = 5.4, cr = sgn * 17.2;
-      const clubOffsets = [
-        [0.0, 0.0, 0.0, 10.6, 332, 86, 84, 4],
-        [-1.3, 0.4, -sgn * 0.8, 8.6, 308, 76, 68, 0],
-        [1.1, -0.3, sgn * 0.7, 8.2, 340, 90, 88, 4]
-      ];
-      for (let c = 0; c < clubOffsets.length; c++) {
-        const co = clubOffsets[c];
-        const cp = toWorld(cf + co[0], cu + co[1], cr + co[2]);
-        emit(cp[0], cp[1], cp[2], U[0], U[1], U[2],
-          co[3], co[4], co[5], co[6], co[7], 520 + c * 11 + (sgn > 0 ? 50 : 0),
-          1.0, true, loopPh, 2.0);
-      }
-    }
-
-    // 3. Two large rounded pastel pink/purple wing pairs (forewings + hindwings)
-    const wingSpecs = [
-      { pts: BFLY_FOREWING, isFore: true, uOff: 1.8, phaseLag: 0.0 },
-      { pts: BFLY_HINDWING, isFore: false, uOff: 0.2, phaseLag: 0.14 }
-    ];
-
-    // Subtle 1-echo motion whisper only when wings sweep fastest (keeps wings crisp, never muddy)
-    const speedFrac = clamp01(Math.abs(flapVel) - 0.35);
-    const echoCount = speedFrac > 0.18 ? 2 : 1;
-
-    for (let wi = 0; wi < wingSpecs.length; wi++) {
-      const ws = wingSpecs[wi];
-      const wPts = ws.pts;
-
-      for (let g = 0; g < echoCount; g++) {
-        const isGhost = g === 1;
-        const gCycle = flapCycle - ws.phaseLag - (isGhost ? 0.36 : 0.0);
-        const gWave = Math.sin(gCycle) - 0.16 * Math.sin(gCycle * 2.0);
-        const baseTheta = 0.30 + 0.48 * gWave;
-        const gLag = isGhost ? tipLag * 0.5 : tipLag;
-        const stepStride = isGhost ? 3 : 1; // faint sparse echo for fast sweep
-
-        for (let sgn = -1; sgn <= 1; sgn += 2) {
-          for (let i = 0; i < wPts.length; i += stepStride) {
-            const p = wPts[i];
-            const theta = baseTheta - gLag * p.uSpan * p.uSpan;
-            const cTh = Math.cos(theta), sTh = Math.sin(theta);
-
-            // Subtle natural wing dome camber
-            const camber = 2.6 * Math.sin(Math.PI * p.uSpan) * (0.5 + 0.5 * p.edgeDist);
-            const wf = p.f;
-            const wr = sgn * (2.4 + p.s * cTh);
-            const wu = ws.uOff + p.s * sTh + camber;
-
-            const wp = toWorld(wf, wu, wr);
-
-            // Exact analytical dorsal normal for this wing angle
-            const nx = -sgn * sTh * Rt[0] + cTh * U[0];
-            const ny = -sgn * sTh * Rt[1] + cTh * U[1];
-            const nz = -sgn * sTh * Rt[2] + cTh * U[2];
-
-            // Luscious pastel pink/purple wing coloration with crisp dark-plum border & pearl dots
-            let hue, sat, baseL, rampId, sz, alpha;
-            if (isGhost) {
-              hue = ws.isFore ? 330 : 284;
-              sat = 74;
-              baseL = 78;
-              rampId = 3;
-              sz = 10.2;
-              alpha = 0.22 * speedFrac;
-            } else if (p.isPearlDot) {
-              // Bright pearl-blush border speckles
-              hue = 335; sat = 65; baseL = 93; rampId = 4; sz = 10.6; alpha = 0.98;
-            } else if (p.isBorder) {
-              // Deep orchid-plum wing margin frames the rounded silhouette unmistakably!
-              hue = ws.isFore ? 294 : 278;
-              sat = 64;
-              baseL = 36 + 10 * (p.edgeDist / 0.17);
-              rampId = 1;
-              sz = 10.4;
-              alpha = 0.96;
-            } else if (p.spotD < 0.22) {
-              // Glowing pastel eyespot accent
-              if (p.spotD < 0.10) {
-                hue = ws.isFore ? 344 : 318; sat = 92; baseL = 90; rampId = 4; sz = 10.8; alpha = 0.98;
-              } else {
-                hue = ws.isFore ? 286 : 268; sat = 74; baseL = 56; rampId = 2; sz = 10.2; alpha = 0.94;
-              }
-            } else {
-              // Gradient pastel interior: forewings blush-pink -> orchid, hindwings lilac-purple -> rose-pink
-              if (ws.isFore) {
-                hue = lerp(296, 340, smoothstep(-0.55, 0.72, p.rx)) + ((p.seed % 7) - 3);
-                sat = 82;
-                baseL = lerp(70, 86, p.edgeDist * 0.75 + 0.25 * (1 - p.uSpan));
-              } else {
-                hue = lerp(274, 326, smoothstep(-0.35, 0.65, p.ry * 0.6 + p.uSpan * 0.6)) + ((p.seed % 7) - 3);
-                sat = 76;
-                baseL = lerp(67, 83, p.edgeDist * 0.78 + 0.22 * (1 - p.uSpan));
-              }
-              if (p.isVein) {
-                baseL -= 13;
-                hue -= 10;
-                rampId = 6;
-                sz = 9.6;
-              } else {
-                rampId = 2;
-                sz = 10.4;
-              }
-              alpha = 0.95;
-            }
-
-            emit(
-              wp[0], wp[1], wp[2],
-              nx, ny, nz,
-              sz, hue, sat, baseL, rampId, p.seed, alpha, true, loopPh,
-              ws.isFore ? 0.5 : -0.3
-            );
-          }
-        }
-      }
-    }
-  }
-
   // Emits every bee glyph point in flower-world coordinates via emit(...)
   function emitBee(tSec, flowerType, hd, emitIn, variant) {
     const v = variant || BEE_VARIANTS[0];
-    // v50 companions on the exact bee base (orbit/path/heading/bank/glyph sink):
-    // butterfly for Puffy Fur (larger than bee so it reads on fur).
-    const isBfly = v.creature === 'butterfly';
-    const bHue = v.hue != null ? v.hue : 338;
-    const creatureScale = isBfly ? 0.80 : 1.0; // v53: butterfly noticeably smaller (was 1.08)
-    let creatureCenter = null;
     const emit = (px, py, pz, nx, ny, nz, size, hue, sat, baseL, rampId, seed, alphaMul, twoSided, lph) => {
-      if (creatureCenter && creatureScale !== 1.0) {
-        px = creatureCenter[0] + (px - creatureCenter[0]) * creatureScale;
-        py = creatureCenter[1] + (py - creatureCenter[1]) * creatureScale;
-        pz = creatureCenter[2] + (pz - creatureCenter[2]) * creatureScale;
-        size *= creatureScale;
-      }
-      // agy rampIds -> studio BEE_RAMPS indices (bee ramps unchanged)
-      if (isBfly) rampId = [0, 1, 5, 2, 4, 6, 7, 8][rampId] != null ? [0, 1, 5, 2, 4, 6, 7, 8][rampId] : rampId;
       emitIn(px, py, pz, nx, ny, nz, size, hue, sat, baseL, rampId, seed + v.seedOff, alphaMul, twoSided, lph);
     };
     const tMod = ((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
@@ -2088,7 +1756,6 @@
     const pA = path(tb - hStep, [0, 0, 0]);
     const p0 = path(tb, [0, 0, 0]);
     const pB = path(tb + hStep, [0, 0, 0]);
-    creatureCenter = p0;
     const vel = [0, 0, 0], acc = [0, 0, 0];
     for (let k = 0; k < 3; k++) {
       vel[k] = (pB[k] - pA[k]) / (2 * hStep);
@@ -2135,14 +1802,11 @@
       ];
     }
 
-    // v52 agy companions on the bee orbit/frame computed above.
-    if (isBfly) { emitAgyButterfly(tb, p0, F, U, Rt, emit); return; }
-
     // Fuzzy striped body
     for (let i = 0; i < BEE_BODY.length; i++) {
       const b = BEE_BODY[i];
       const eu = b.c >= 0 ? 1.0 : 0.82;
-      const rr = b.rho * b.fz * pulse * (isBfly ? 0.60 : 1.0);
+      const rr = b.rho * b.fz * pulse;
       const du = b.c * eu * rr;
       const dr = b.sn * rr;
       const px = p0[0] + F[0] * b.s * HL + U[0] * du + Rt[0] * dr;
@@ -2151,10 +1815,7 @@
       const nx = U[0] * b.c + Rt[0] * b.sn;
       const ny = U[1] * b.c + Rt[1] * b.sn;
       const nz = U[2] * b.c + Rt[2] * b.sn;
-      if (isBfly) {
-        if (b.kind === 0) emit(px, py, pz, nx, ny, nz, b.thorax ? 9.4 : 8.6, bHue + (b.seed % 5) - 2, 68, b.thorax ? 44 : 40, 0, b.seed, 1.0, false, loopPh);
-        else emit(px, py, pz, nx, ny, nz, 8.6, bHue - 18, 55, 25, 0, b.seed, 1.0, false, loopPh);
-      } else if (b.kind === 0) {
+      if (b.kind === 0) {
         emit(px, py, pz, nx, ny, nz, b.thorax ? 9.4 : 8.6, 46 + (b.seed % 5) - 2, 96, b.thorax ? 60 : 56, 0, b.seed, 1.0, false, loopPh);
       } else {
         emit(px, py, pz, nx, ny, nz, 8.6, 28, 34, 20, 1, b.seed, 1.0, false, loopPh);
@@ -2163,21 +1824,15 @@
 
     // Eyes (bright glints) + antennae
     for (let sgn = -1; sgn <= 1; sgn += 2) {
-      const e = at(p0, 0.80 * HL, 2.2, sgn * (isBfly ? 3.4 : 4.8));
-      if (isBfly) emit(e[0], e[1], e[2], Rt[0] * sgn, Rt[1] * sgn, Rt[2] * sgn, 7.5, 290, 38, 18, 4, 11, 1.0, false, loopPh);
-      else emit(e[0], e[1], e[2], Rt[0] * sgn, Rt[1] * sgn, Rt[2] * sgn, 7.5, 200, 60, 88, 4, 11, 1.0, false, loopPh);
+      const e = at(p0, 0.80 * HL, 2.2, sgn * 4.8);
+      emit(e[0], e[1], e[2], Rt[0] * sgn, Rt[1] * sgn, Rt[2] * sgn, 7.5, 200, 60, 88, 4, 11, 1.0, false, loopPh);
       {
         const a0 = at(p0, 0.93 * HL, 3.0, sgn * 1.8);
-        const a1 = at(p0, 0.93 * HL + (isBfly ? 9 : 6), isBfly ? 8.0 : 5.0, sgn * (isBfly ? 5.0 : 3.4));
-        const a2 = at(p0, 0.93 * HL + (isBfly ? 16 : 11), isBfly ? 10.0 : 4.0, sgn * (isBfly ? 10.0 : 7.2));
-        const antHue = isBfly ? bHue - 30 : 28, antSat = isBfly ? 42 : 30;
-        emit(a0[0], a0[1], a0[2], U[0], U[1], U[2], 7, antHue, antSat, 30, 3, 21, 1.0, false, loopPh);
-        emit(a1[0], a1[1], a1[2], U[0], U[1], U[2], 7, antHue, antSat, 30, 3, 22, 1.0, false, loopPh);
-        emit(a2[0], a2[1], a2[2], U[0], U[1], U[2], 7, antHue, antSat, 36, 3, 23, 1.0, false, loopPh);
-        if (isBfly) {
-          const a3 = at(p0, 0.93 * HL + 20, 8.0, sgn * 14.0);
-          emit(a3[0], a3[1], a3[2], U[0], U[1], U[2], 11, bHue, 82, 74, 4, 24, 1.0, false, loopPh);
-        }
+        const a1 = at(p0, 0.93 * HL + 6, 5.0, sgn * 3.4);
+        const a2 = at(p0, 0.93 * HL + 11, 4.0, sgn * 7.2);
+        emit(a0[0], a0[1], a0[2], U[0], U[1], U[2], 7, 28, 30, 30, 3, 21, 1.0, false, loopPh);
+        emit(a1[0], a1[1], a1[2], U[0], U[1], U[2], 7, 28, 30, 30, 3, 22, 1.0, false, loopPh);
+        emit(a2[0], a2[1], a2[2], U[0], U[1], U[2], 7, 28, 30, 36, 3, 23, 1.0, false, loopPh);
       }
     }
 
@@ -2190,31 +1845,26 @@
         const anchor = at(p0, legS[pair] * HL, -6.5, sgn * 3);
         const knee = at(anchor, legF[pair] * 4, -5.0 * stretch, sgn * 5);
         const foot = at(knee, legF[pair] * 4 - (1 - wr) * 5, -7.0 * stretch, sgn * 2);
-        emit(anchor[0], anchor[1], anchor[2], -U[0], -U[1], -U[2], 7, isBfly ? bHue - 30 : 28, isBfly ? 40 : 28, 26, 3, 31 + pair, 1.0, false, loopPh);
-        emit(knee[0], knee[1], knee[2], -U[0], -U[1], -U[2], 7, isBfly ? bHue - 30 : 28, isBfly ? 40 : 28, 28, 3, 41 + pair, 1.0, false, loopPh);
-        emit(foot[0], foot[1], foot[2], -U[0], -U[1], -U[2], 7, isBfly ? bHue - 30 : 28, isBfly ? 40 : 28, 30, 3, 51 + pair, 1.0, false, loopPh);
+        emit(anchor[0], anchor[1], anchor[2], -U[0], -U[1], -U[2], 7, 28, 28, 26, 3, 31 + pair, 1.0, false, loopPh);
+        emit(knee[0], knee[1], knee[2], -U[0], -U[1], -U[2], 7, 28, 28, 28, 3, 41 + pair, 1.0, false, loopPh);
+        emit(foot[0], foot[1], foot[2], -U[0], -U[1], -U[2], 7, 28, 28, 30, 3, 51 + pair, 1.0, false, loopPh);
       }
     }
 
-    // Wings: exact bee wing rendering code and flap motion.
-    // Butterfly runs that same bee wing pass twice (fore + hind pair),
-    // recolored pastel, larger and rounder.
-    const wingPasses = isBfly ? [
-      { Ls: 58.0, Lc: 30.0, hingeF: 0.42, backOff: 0, light: 80 },
-      { Ls: 50.0, Lc: 28.0, hingeF: 0.05, backOff: 14, light: 70 }
-    ] : [{ Ls: 34.0, Lc: 15.0, hingeF: 0.40, backOff: 0, light: 90 }];
+    // Wings: translucent fluttering pair, ghost echo in flight.
+    const wingPasses = [{ Ls: 34.0, Lc: 15.0, hingeF: 0.40, backOff: 0, light: 90 }];
     const flapA = 0.78 - 0.58 * wr;
     const th0 = 0.55 + 0.40 * wr;
     const sweep = 0.55 * wr;
     const ghosts = wr > 0.85 ? 1 : 2;
-    const RtW = isBfly ? v3norm(v3cross(F, U)) : Rt;
+    const RtW = Rt;
     for (const wp of wingPasses) {
       const Ls = wp.Ls, Lc = wp.Lc;
       const hinge = at(p0, wp.hingeF * HL, 8.5, 0);
       for (let g = 0; g < ghosts; g++) {
         const ph = wph - g * 1.35 * (1 - wr);
         const theta = th0 + flapA * Math.sin(ph);
-        const alpha = isBfly ? (g === 0 ? 0.92 : 0.45) : (g === 0 ? 0.40 : 0.20);
+        const alpha = g === 0 ? 0.40 : 0.20;
         for (let sgn = -1; sgn <= 1; sgn += 2) {
           let a = [
             RtW[0] * sgn * Math.cos(theta) + U[0] * Math.sin(theta),
@@ -2227,11 +1877,11 @@
             a[2] * Math.cos(sweep) - F[2] * Math.sin(sweep)
           ]);
           const nW = v3norm(v3cross(a, F));
-          const iuMax = isBfly ? 11 : 7;
+          const iuMax = 7;
           for (let iu = 1; iu <= iuMax; iu++) {
-            const u = iu / (isBfly ? 11.5 : 7.5);
+            const u = iu / 7.5;
             const wprof = Math.sin(Math.PI * (0.12 + 0.78 * u));
-            const cnt = Math.max(2, Math.round(isBfly ? 2 + 7 * wprof : 1.5 + 4 * wprof));
+            const cnt = Math.max(2, Math.round(1.5 + 4 * wprof));
             for (let j = 0; j < cnt; j++) {
               const vv = cnt === 1 ? 0 : j / (cnt - 1);
               const back = wp.backOff + 2.5 + 0.10 * Ls * u + Lc * wprof * vv;
@@ -2240,10 +1890,10 @@
                 hinge[1] + a[1] * Ls * u - F[1] * back,
                 hinge[2] + a[2] * Ls * u - F[2] * back,
                 nW[0], nW[1], nW[2],
-                isBfly ? 15.5 : 10.5,
-                isBfly ? bHue : 198,
-                isBfly ? 82 : 55,
-                isBfly ? wp.light - 16 * u : 90,
+                10.5,
+                198,
+                55,
+                90,
                 2, 61 + iu * 7 + j, alpha * (j === 0 ? 1.35 : 1.0), true, loopPh
               );
             }
@@ -2266,24 +1916,9 @@
     }
   }
 
-  // Companions: same variants/orbit as bees.
-  const BUTTERFLY_HUES = [338, 265];
-  function emitCompanions(tSec, flowerType, hd, emit, landSpots, count, creature, hues) {
-    const n = Math.min(count == null ? BEE_VARIANTS.length : count, BEE_VARIANTS.length);
-    for (let i = 0; i < n; i++) {
-      const variant = { ...BEE_VARIANTS[i], creature, hue: hues[i],
-        ...(landSpots ? { landX: landSpots[i][0], landY: landSpots[i][1] } : {}) };
-      emitBee(tSec, flowerType, hd, emit, variant);
-    }
-  }
-  function emitButterflies(tSec, flowerType, hd, emit, landSpots, count) {
-    emitCompanions(tSec, flowerType, hd, emit, landSpots, count, 'butterfly', BUTTERFLY_HUES);
-  }
-  // Text 3D companion by material: grass keeps two bees; fur gets one
-  // agy butterfly (v52).
+  // Text 3D companions: two bees for every material (grass and fur alike, v57).
   function emitTextCompanions(material, tSec, hd, emit, landSpots, count) {
-    if (material === 'fur') emitButterflies(tSec, 'text3d', hd, emit, landSpots, 1);
-    else emitBees(tSec, 'text3d', hd, emit, landSpots, count);
+    emitBees(tSec, 'text3d', hd, emit, landSpots, count);
   }
 
   function drawAscii3DFlower(ctx, tSec, opts = {}) {
