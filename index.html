@@ -768,6 +768,7 @@
           <div class="chips" id="materialChips">
             <button class="chip active" type="button" data-material="grass"><span class="chip-dot" style="background:#22c55e"></span>Grass</button>
             <button class="chip" type="button" data-material="fur"><span class="chip-dot" style="background:#f472b6"></span>Puffy Fur</button>
+            <button class="chip" type="button" data-material="bubble"><span class="chip-dot" style="background:linear-gradient(135deg,#ffffff,#cbd5e1 30%,#334155 52%,#f8fafc 68%,#64748b)"></span>Bubble Metallic</button>
           </div>
         </div>
         <div class="line-spacing-row is-hidden" id="lineSpacingRow">
@@ -1109,7 +1110,7 @@
     zoom: 100,
     lineSpacing: 84,
     bee: true,
-    material: 'grass' // Text 3D material: 'grass' | 'fur'
+    material: 'grass' // Text 3D material: 'grass' | 'fur' | 'bubble'
   };
 
   // Deterministic utilities
@@ -1937,7 +1938,9 @@
 
     // Gentle 10s ambient sway (+/-34deg, seamless) + user drag rotation + pointer parallax.
     // A full 360 orbit turned the open head edge-on into a thin sail; drag yaw stays unlimited.
-    const ambientYaw = Math.sin(loopTheta) * 0.60;
+    // Idle auto-rotate (v60) fades this sway out live so the continuous spin
+    // never fights it; exports keep the full sway, so loop/PNG output is unchanged.
+    const ambientYaw = Math.sin(loopTheta) * 0.60 * (opts.exportMode ? 1 : 1 - ctrl.autoBlend);
     const ambientPitch = 0.08 * Math.sin(loopTheta);
     const parallaxYaw = ctrl.ptrX * 0.24 * useParallax;
     const parallaxPitch = ctrl.ptrY * 0.16 * useParallax;
@@ -2385,7 +2388,7 @@
 
   // Pre-allocated depth-band x lightness buckets for O(N) Painter's Algorithm sorting at 60fps
   const PILLOW_ZBANDS = 36;
-  const PILLOW_LBUCKETS = 7;
+  const PILLOW_LBUCKETS = 32; // array capacity; grass/fur use 7, bubble chrome ramp uses 32 (v61: smoother gradient, no banding streaks)
   const pillowUnderlay = Array.from({ length: PILLOW_ZBANDS }, () => Array.from({ length: PILLOW_LBUCKETS }, () => []));
   const pillowBase = Array.from({ length: PILLOW_ZBANDS }, () => Array.from({ length: PILLOW_LBUCKETS }, () => []));
   const pillowTip = Array.from({ length: PILLOW_ZBANDS }, () => Array.from({ length: PILLOW_LBUCKETS }, () => []));
@@ -2394,16 +2397,22 @@
 
   function buildText3D() {
     // v48 materials: Grass (original), Puffy Fur (approved fur v4 params).
-    // Same pillow geometry for both; only sampling density, strand shape,
-    // and shading change. (Cloud removed in v56.)
-    const material = state.material === 'fur' ? 'fur' : 'grass';
+    // v60d adds Bubble Metallic: same puffy pillow geometry and dense
+    // sampling as fur, metallic chrome finishing instead of strands.
+    // (Cloud removed in v56.)
+    const material = state.material === 'fur' ? 'fur'
+      : state.material === 'bubble' ? 'bubble' : 'grass';
     const isFur = material === 'fur';
+    const isBubble = material === 'bubble';
+    const isPuffy = isFur || isBubble; // fur-density sampling + proportions
     text3dMaterialCache = material;
     clearTextSpriteCache();
     // Petals well tints the 3D text (also respects Stem well if Petals was not changed).
     // Fur defaults to plush pink until a well is touched.
     if (!state.petalsHueOverride && !state.stemHueOverride && isFur) {
       text3dPaletteCache = { h: 338, s: 74 };
+    } else if (!state.petalsHueOverride && !state.stemHueOverride && isBubble) {
+      text3dPaletteCache = { h: 215, s: 22 }; // cool silver chrome default
     } else {
       const pGrass = state.petalsHueOverride
         ? getPartColorConfig('petals')
@@ -2640,7 +2649,7 @@
     // 52000) and the sprite cache (below) keeps the live frame cheap.
     const dispScale = Math.min(view.cssW / W, view.cssH / H);
     let frontStep, backStep;
-    if (isFur) {
+    if (isPuffy) {
       const furBudget = clamp(52000 * Math.pow(dispScale / 0.75, 1.35), 20000, 52000);
       frontStep = clamp(Math.sqrt(maskArea / furBudget), 0.95, 1.9);
       backStep = frontStep * 1.04;
@@ -2656,16 +2665,16 @@
       // Grass grows outward along local 3D surface normal with organic upward
       // tilt; fur droops softly downward (approved v4), same droop on the
       // back dome so the mirrored back fills solid like the front (v56).
-      const upBias = isFur ? 0.30 : (isBack ? -0.18 : -0.34);
-      const dirX = nx * (isFur ? 0.78 : 0.82) + (rand() - 0.5) * (isFur ? 0.34 : 0.44);
-      const dirY = ny * (isFur ? 0.70 : 0.74) + upBias + (rand() - 0.5) * (isFur ? 0.30 : 0.40);
+      const upBias = isPuffy ? 0.30 : (isBack ? -0.18 : -0.34);
+      const dirX = nx * (isPuffy ? 0.78 : 0.82) + (rand() - 0.5) * (isPuffy ? 0.34 : 0.44);
+      const dirY = ny * (isPuffy ? 0.70 : 0.74) + upBias + (rand() - 0.5) * (isPuffy ? 0.30 : 0.40);
       const dirZ = nz * 0.86 + (rand() - 0.5) * 0.30;
       const dLen = Math.hypot(dirX, dirY, dirZ) || 1;
       const ux = dirX / dLen, uy = dirY / dLen, uz = dirZ / dLen;
 
       // Slight organic tip curve
       const tipX = ux + (rand() - 0.5) * 0.36;
-      const tipY = uy + (isFur ? 0.38 : 0) + (rand() - 0.5) * (isFur ? 0.26 : 0.32);
+      const tipY = uy + (isPuffy ? 0.38 : 0) + (rand() - 0.5) * (isPuffy ? 0.26 : 0.32);
       const tipZ = uz + (rand() - 0.5) * 0.24;
       const tLen = Math.hypot(tipX, tipY, tipZ) || 1;
 
@@ -2737,8 +2746,8 @@
           const inCounter = infoD < 6.5 && (blurData[(ay * T3D_W + ax) * 4 + 3] / 255) > 0.44;
 
           const len = inCounter
-            ? (2.8 + rand() * (isFur ? 1.6 : 2.0))
-            : isFur ? (10.6 + infoP * 10.6) * (0.86 + rand() * 0.28)
+            ? (2.8 + rand() * (isPuffy ? 1.6 : 2.0))
+            : isPuffy ? (10.6 + infoP * 10.6) * (0.86 + rand() * 0.28)
             : (5.2 + infoP * 5.4) * (0.86 + rand() * 0.28);
 
           pushPillowBlade(lx, ly, zFront, nx, ny, nz, infoP, len, true, false, inCounter, infoD);
@@ -2758,14 +2767,14 @@
               const wnz = (frac * 0.65) / wnLen;
 
               const rimLen = inCounter
-                ? (2.4 + rand() * (isFur ? 1.3 : 1.6))
-                : isFur ? (9.4 + infoP * 8.0) * (0.86 + rand() * 0.26)
+                ? (2.4 + rand() * (isPuffy ? 1.3 : 1.6))
+                : isPuffy ? (9.4 + infoP * 8.0) * (0.86 + rand() * 0.26)
                 : (4.8 + infoP * 4.0) * (0.86 + rand() * 0.26);
               const rimPuff = infoP * (0.55 + 0.45 * Math.abs(frac));
               pushPillowBlade(lx, ly, zWall, wnx, wny, wnz, rimPuff, rimLen, !inCounter, frac < -0.25, inCounter, infoD);
             }
           }
-        } else if (bVal > 0.30 && bVal < 0.52 && rand() < (isFur ? 0.80 : 0.32)) {
+        } else if (bVal > 0.30 && bVal < 0.52 && rand() < (isPuffy ? 0.80 : 0.32)) {
           // Soft fuzzy outer grass silhouette right along the rounded equator (z ≈ 0)
           const gxB = blurData[(py * T3D_W + (px + 2)) * 4 + 3] - blurData[(py * T3D_W + (px - 2)) * 4 + 3];
           const gyB = blurData[((py + 2) * T3D_W + px) * 4 + 3] - blurData[((py - 2) * T3D_W + px) * 4 + 3];
@@ -2781,7 +2790,7 @@
           const zRim = (rand() - 0.5) * 10.0;
           const nzRim = (rand() - 0.5) * 0.50;
           const nLen = Math.hypot(outX, outY, nzRim) || 1;
-          const flen = isFur ? 6.2 + rand() * 5.0 : 2.8 + rand() * 2.4;
+          const flen = isPuffy ? 6.2 + rand() * 5.0 : 2.8 + rand() * 2.4;
 
           pushPillowBlade(lx, ly, zRim, outX / nLen, outY / nLen, nzRim / nLen, 0.14, flen, false, false, false, 0);
         }
@@ -2823,8 +2832,8 @@
         const ay = clamp(Math.round(py + outY * 10), 1, T3D_H - 2);
         const inCounter = infoD < 6.5 && (blurData[(ay * T3D_W + ax) * 4 + 3] / 255) > 0.44;
 
-        const len = inCounter ? (2.6 + rand() * (isFur ? 1.4 : 1.8))
-          : isFur ? (10.6 + infoP * 10.6) * (0.86 + rand() * 0.28)
+        const len = inCounter ? (2.6 + rand() * (isPuffy ? 1.4 : 1.8))
+          : isPuffy ? (10.6 + infoP * 10.6) * (0.86 + rand() * 0.28)
           : (5.2 + infoP * 5.4) * (0.86 + rand() * 0.28);
         pushPillowBlade(lx, ly, zBack, nx, ny, nz, infoP, len, !inCounter, true, inCounter, infoD);
       }
@@ -2865,14 +2874,16 @@
     const liveInput = !opts.exportMode;
     const useLiveMotion = liveInput || loopMode;
     const loopTh = (((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION) / LOOP_DURATION * TAU;
-    const uPulse = (liveInput && ctrl.pulseActive) ? ctrl.pulseTimer / 0.72 : 0;
-    const pulseScale = (liveInput && ctrl.pulseActive)
+    // v60b: no tap pulse on fur, it visibly distorts the strands (grass keeps it).
+    const pulseOn = liveInput && ctrl.pulseActive && text3dMaterialCache === 'grass';
+    const uPulse = pulseOn ? ctrl.pulseTimer / 0.72 : 0;
+    const pulseScale = pulseOn
       ? Math.sin(uPulse * Math.PI) * Math.exp(-uPulse * 1.4) * 0.08
       : 0;
     const breathe = loopMode
       ? (1.0 + Math.sin(loopTh * 2.0) * 0.018)
       : (useLiveMotion ? (1.0 + Math.sin(tSec * 1.45) * 0.018 + pulseScale) : 1.0);
-    const ambientYaw = loopMode ? Math.sin(loopTh) * 0.16 : (useLiveMotion ? Math.sin(tSec * 0.95) * 0.045 : 0);
+    const ambientYaw = loopMode ? Math.sin(loopTh) * 0.16 : (useLiveMotion ? Math.sin(tSec * 0.95) * 0.045 * (1 - ctrl.autoBlend) : 0);
     const ambientPitch = loopMode ? Math.cos(loopTh) * 0.03 : (useLiveMotion ? Math.cos(tSec * 1.15) * 0.020 : 0);
     const parallaxYaw = liveInput ? ctrl.ptrX * 0.10 * ctrl.ptrActive : 0;
     const parallaxPitch = liveInput ? ctrl.ptrY * 0.06 * ctrl.ptrActive : 0;
@@ -2881,7 +2892,9 @@
       totalPitch: clamp(0.17 + ctrl.textPitch + ambientPitch + parallaxPitch, -0.52, 0.52),
       zoomScale: (state.zoom / 100) * breathe,
       screenCX: W * 0.5 + (liveInput ? ctrl.ptrX * 10.0 * ctrl.ptrActive : 0),
-      screenCY: 540.0 + (loopMode ? Math.cos(loopTh * 2.0) * 4.0 : (liveInput ? Math.cos(tSec * 1.45) * 4.0 + ctrl.ptrY * 8.0 * ctrl.ptrActive : 0))
+      // v60f: true visual center (design H/2). Was 540, which sat at
+      // ~43.5% of phone screen height, visibly too high.
+      screenCY: 640.0 + (loopMode ? Math.cos(loopTh * 2.0) * 4.0 : (liveInput ? Math.cos(tSec * 1.45) * 4.0 + ctrl.ptrY * 8.0 * ctrl.ptrActive : 0))
     };
   }
 
@@ -2906,9 +2919,10 @@
     // Motion renders use fewer depth/light buckets: fewer, larger stroke
     // paths rasterize much faster; painter order stays correct enough
     // while turning, full bucketing returns on settle/exports.
-    const ZB = opts.motion ? 20 : PILLOW_ZBANDS;
-    const LB = opts.motion ? 5 : PILLOW_LBUCKETS;
     const isFur = material === 'fur';
+    const isBubble = material === 'bubble';
+    const ZB = opts.motion ? 20 : PILLOW_ZBANDS;
+    const LB = isBubble ? PILLOW_LBUCKETS : (opts.motion ? 5 : 7);
 
     const palH = text3dPaletteCache.h;
     const palS = text3dPaletteCache.s;
@@ -2959,7 +2973,8 @@
       // Skip only deep rear blades pointing almost straight away from camera so far curved pillow silhouettes stay watertight.
       // Fur strands are long/wide and the cushion covers gaps, so cull
       // away-facing strands harder (big saving, silhouette stays full).
-      if (isFur) { if (vnz < -0.32) continue; }
+      if (isFur || isBubble) { if (vnz < -0.32) continue; }
+      if (isBubble && bl.edge === 0) continue; // v61c: no fur fringe on chrome
       else if (bl.isBack && vnz < -0.84) continue;
 
       const p0 = FOV / Math.max(220, CAM_DIST - vz0);
@@ -2993,17 +3008,68 @@
       const rawDot = vnx * LX + vny * LY + vnz * LZ;
       const diffuse = clamp01((rawDot + 0.34) / 1.34);
       const depthCue = clamp01((vz0 + 220.0) / 440.0);
-      const backShade = bl.isBack ? (isFur ? 0.90 : 0.72) : 1.0; // v56: fur back nearly as bright as front, no dark hollow interior
+      const backShade = bl.isBack ? ((isFur || isBubble) ? 0.90 : 0.72) : 1.0; // v56: fur back nearly as bright as front, no dark hollow interior
 
-      const lit = clamp01((0.18 + 0.82 * diffuse) * (0.48 + 0.56 * bl.puff) * (0.76 + 0.28 * depthCue) * backShade + bl.jitter);
+      let lit;
+      let spec = 0;
+      let specCore = 0; // v61 bubble sharp white hotspot lobe
+      if (isBubble) {
+        // v61 liquid-chrome environment model from the view-space normal.
+        // Reflection of the view dir (0,0,1): r = 2(n.v)n - v.
+        const rx = 2.0 * vnz * vnx; // -1/+1 reflect side strip lights
+        const ry = 2.0 * vnz * vny; // -1 reflects sky (up), +1 ground (down)
+        const horizon = Math.exp(-Math.pow((ry - 0.02) / 0.19, 2.0)); // v61b: wider dark horizon band, no closed dark contour islands
+        const skyBand = Math.exp(-Math.pow((ry + 0.55) / 0.21, 2.0)); // bright sky reflection band
+        const bounceBand = Math.exp(-Math.pow((ry - 0.66) / 0.20, 2.0)); // ground bounce band
+        const stripL = Math.exp(-Math.pow((rx + 0.60) / 0.17, 2.0)); // left softbox strip
+        const stripR = Math.exp(-Math.pow((rx - 0.72) / 0.13, 2.0)); // right softbox strip
+        const env = clamp01(0.57 - 0.46 * ry - 0.25 * horizon +
+          0.34 * skyBand + 0.30 * bounceBand +
+          (0.22 * stripL + 0.12 * stripR) * clamp01(vnz));
+        // Two-lobe Blinn specular, half-vector of light + view:
+        // broad glossy sheen + white core (v61b: core broadened from
+        // pow 180 so it blends into the chrome bands, no rivet discs).
+        const hx = LX, hy = LY, hz = LZ + 1.0;
+        const hLen = Math.hypot(hx, hy, hz) || 1;
+        const ndoth = clamp01((vnx * hx + vny * hy + vnz * hz) / hLen);
+        spec = Math.pow(ndoth, 20.0);
+        specCore = Math.pow(ndoth, 64.0);
+        const fresnel = Math.pow(1.0 - clamp01(vnz), 2.0);
+        let chrome = clamp01(env * 0.88 + diffuse * 0.06 + fresnel * 0.26);
+        // S-curve: darker darks, brighter brights, midtones keep the tint.
+        chrome += (chrome * chrome * (3.0 - 2.0 * chrome) - chrome) * 0.48; // v61b: gentler S-curve, softer contour edges
+        lit = clamp01(chrome * (0.92 + 0.08 * bl.puff) *
+          (0.93 + 0.07 * depthCue) * backShade + spec * 0.36 + specCore * 0.34);
+        // v61c: stride-compensated contrast. Sparse tiers soften env/spec
+        // islands toward midtone (stride 3 x0.94, stride 4 x0.91) so a
+        // surviving outlier sample cannot stand out as a stud; dense
+        // tiers and exports keep full chrome contrast.
+        const strideSoft = 1.0 - 0.03 * Math.min(3, (opts.stride || 1) - 1);
+        if (strideSoft < 1.0) lit = clamp01((0.52 + (lit - 0.52) * strideSoft) * (1.0 + 0.04 * Math.min(3, (opts.stride || 1) - 1))); // lit gain offsets alpha-averaging dullness
+      } else {
+        lit = clamp01((0.18 + 0.82 * diffuse) * (0.48 + 0.56 * bl.puff) * (0.76 + 0.28 * depthCue) * backShade + bl.jitter);
+      }
       const zBand = clamp(Math.floor((vz0 - Z_MIN) * Z_INV_SPAN), 0, ZB - 1);
       const lBaseIdx = clamp(Math.floor(lit * (LB - 1)), 0, LB - 1);
       const lTipIdx = clamp(Math.floor(clamp01(lit + 0.16) * (LB - 1)), 0, LB - 1);
       if (bl.isUnderlay && !bl.inCounter) { // v56: cushion in motion too, else fur turns hollow/speckled
         // Soft dense dark-moss root cushion so zero gaps peek through at any angle
-        pillowUnderlay[zBand][lBaseIdx].push(sx0, sy0, sx0 + (sx1 - sx0) * 0.60 + 0.1, sy0 + (sy1 - sy0) * 0.60 + 0.1);
+        // v61: bubble cushion splat is a disc (round cap, ~zero length)
+        // so no strand-direction streaks; grass/fur keep the capsule.
+        if (isBubble) pillowUnderlay[zBand][lBaseIdx].push(sx0, sy0, sx0 + 0.1, sy0);
+        else pillowUnderlay[zBand][lBaseIdx].push(sx0, sy0, sx0 + (sx1 - sx0) * 0.60 + 0.1, sy0 + (sy1 - sy0) * 0.60 + 0.1);
       }
-      if (opts.motion) {
+      if (isBubble) {
+        // v61: isotropic disc splats (round cap on a ~zero-length segment).
+        // Overlapping discs fuse into a smooth glossy bubble surface with
+        // no strand direction, so no motion/streak lines at any angle.
+        pillowBase[zBand][lBaseIdx].push(sx0, sy0, sx0 + 0.1, sy0);
+        // v61b: NO thresholded specular tip discs. Fixed-bucket core/halo/
+        // sheen discs formed hard-edged islands (rivet studs) wherever the
+        // spec lobe crossed a threshold on a stroke dome. The specular
+        // lobes are already folded into lit above, so highlights now rise
+        // and fall continuously with the base chrome bands.
+      } else if (opts.motion) {
         // One straight segment per strand while turning: half the stroke
         // raster of the curved two-segment strand, same silhouette.
         pillowBase[zBand][lTipIdx].push(sx0, sy0, sx2, sy2);
@@ -3014,7 +3080,7 @@
     }
 
     // 3. Project true 3D front dew sparkles into their exact Z-depth bands
-    for (let i = 0; !opts.motion && cosY > 0.15 && i < text3dDews.length; i++) { // v56: front dew only, no sparkle through the back
+    for (let i = 0; !opts.motion && !isBubble && cosY > 0.15 && i < text3dDews.length; i++) { // v56: front dew only, no sparkle through the back
       const d = text3dDews[i];
       const rx1 = d.x * cosY + d.z * sinY;
       const ry1 = d.y;
@@ -3083,22 +3149,33 @@
     // 4. Draw all Z-depth bands strictly far-to-near (Painter's Algorithm)
     ctx.save();
     ctx.lineCap = 'round';
-    const strideW = Math.pow(opts.stride || 1, 0.42); // stride2=1.34, 4=1.79, 6=2.12
-    const baseW = (isFur ? Math.max(0.95, 1.45 * zoomScale) : Math.max(1.4, 2.15 * zoomScale)) * strideW;
-    const tipW = (isFur ? Math.max(0.72, 1.00 * zoomScale) : Math.max(1.15, 1.70 * zoomScale)) * strideW;
-    const cushionW = (isFur ? Math.max(4.2, 6.4 * zoomScale) : Math.max(4.2, 7.4 * zoomScale)) * strideW;
+    const strideW = Math.pow(opts.stride || 1, isBubble ? 0.30 : 0.42); // v61c bubble discs: stride2=1.23, 3=1.39, 4=1.52; fur/grass unchanged
+    const baseW = (isBubble ? Math.max(3.4, 4.5 * zoomScale)
+      : isFur ? Math.max(0.95, 1.45 * zoomScale) : Math.max(1.4, 2.15 * zoomScale)) * strideW;
+    const tipW = (isBubble ? Math.max(1.5, 2.0 * zoomScale)
+      : isFur ? Math.max(0.72, 1.00 * zoomScale) : Math.max(1.15, 1.70 * zoomScale)) * strideW;
+    const cushionW = (isBubble ? Math.max(4.2, 5.8 * zoomScale) // v61b: cushion near base width, no ring outline
+      : isFur ? Math.max(4.2, 6.4 * zoomScale) : Math.max(4.2, 7.4 * zoomScale)) * strideW;
+    // v61 chrome tint: palette hue at reduced saturation, highlights
+    // desaturate hard toward white like real metal reflections.
+    const chromeSat = clamp(palS * 0.45, 7, 40);
 
+    for (let phase = 0; phase < (isBubble ? 2 : 1); phase++)
     for (let zb = 0; zb < ZB; zb++) {
       const uArr = pillowUnderlay[zb];
       const bArr = pillowBase[zb];
       const tArr = pillowTip[zb];
+      const drawCushion = !isBubble || phase === 0; // v61c two-phase bubble
+      const drawBase = !isBubble || phase === 1;
 
       ctx.lineWidth = cushionW;
-      for (let lb = 0; lb < LB; lb++) {
+      for (let lb = 0; drawCushion && lb < LB; lb++) {
         const segs = uArr[lb];
         if (!segs.length) continue;
         const f = lb / (LB - 1);
-        ctx.strokeStyle = isFur
+        ctx.strokeStyle = isBubble
+          ? hslStr(palH + lerp(-6, 4, f), chromeSat * (1 - 0.85 * f), lerp(9, 99, Math.pow(f, 1.05)), 0.85)
+          : isFur
           ? hslStr(palH + lerp(-8, 3, f), palS * 0.85, lerp(44, 70, f), 0.96) // v56: near-opaque lighter cushion, gaps read plush not dark speckle
           : hslStr(palH + lerp(-12, 2, f), palS * 0.90, lerp(8, 30, f));
         ctx.beginPath();
@@ -3112,11 +3189,13 @@
       // 5b. Base layer: strand segments
       {
         ctx.lineWidth = baseW;
-        for (let lb = 0; lb < LB; lb++) {
+        for (let lb = 0; drawBase && lb < LB; lb++) {
           const segs = bArr[lb];
           if (!segs.length) continue;
           const f = lb / (LB - 1);
-          ctx.strokeStyle = isFur
+          ctx.strokeStyle = isBubble
+            ? hslStr(palH + lerp(-6, 4, f), chromeSat * (1 - 0.85 * f), lerp(9, 99, Math.pow(f, 1.05)), 0.48)
+            : isFur
             ? hslStr(palH + lerp(-8, 5, f), palS * 0.90, lerp(47, 79, f), 0.98)
             : hslStr(palH + lerp(-12, 5, f), palS * 0.96, lerp(11, 46, f));
           ctx.beginPath();
@@ -3131,11 +3210,13 @@
       // 5c. Tip layer: lighter lit strand tips
       {
         ctx.lineWidth = tipW;
-        for (let lb = 0; lb < LB; lb++) {
+        for (let lb = 0; drawBase && lb < LB; lb++) {
           const segs = tArr[lb];
           if (!segs.length) continue;
           const f = lb / (LB - 1);
-          ctx.strokeStyle = isFur
+          ctx.strokeStyle = isBubble
+            ? hslStr(palH, chromeSat * (1 - 0.88 * f), lerp(84, 99, Math.pow(f, 1.6)), 0.97) // v61 specular discs: sheen/halo/core by bucket
+            : isFur
             ? hslStr(palH + lerp(-3, 8, f), Math.max(18, palS * 0.62), lerp(63, 95, f), 0.98)
             : hslStr(palH + lerp(-4, 14, f), Math.min(100, palS + 4), lerp(18, 70, f));
           ctx.beginPath();
@@ -3149,7 +3230,7 @@
 
       // 5d. Front-surface glistening 3D dew sparkles at their exact Z-depth
       const dewPts = pillowDewBand[zb];
-      if (dewPts.length) {
+      if (drawBase && dewPts.length) {
         for (let di = 0; di < dewPts.length; di += 4) {
           const dx = dewPts[di];
           const dy = dewPts[di + 1];
@@ -3181,7 +3262,7 @@
 
       // 5e. Bee glyphs at this depth slice
       const beePts = pillowBeeBand[zb];
-      if (beePts.length) {
+      if (drawBase && beePts.length) {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         let lastBeeSize = -1;
@@ -3284,25 +3365,43 @@
 
   // v56: fur quality floor raised (was scale 0.42 / stride 12): deep tiers
   // read hollow and speckled. Cushion now draws in motion too.
+  // v60c: finer tiers (4% scale steps, stride 2 for the first three) so
+  // adaptation, when it must happen, is gradual and near-invisible.
   const MOTION_TIERS = {
+    // v61: bubble denser than fur (disc splats, stride 1 at top tiers)
+    // so no streak/sparse texture while turning; same scale ladder and
+    // frame-time controller, so slow phones still step down gradually.
+    bubble: [
+      { scale: 1.00, stride: 1 }, { scale: 0.96, stride: 1 },
+      { scale: 0.92, stride: 2 }, { scale: 0.88, stride: 2 },
+      { scale: 0.84, stride: 3 }, { scale: 0.80, stride: 3 },
+      { scale: 0.76, stride: 4 }, { scale: 0.72, stride: 4 },
+      { scale: 0.68, stride: 4 }, { scale: 0.64, stride: 4 }
+    ],
     fur: [
-      { scale: 1.00, stride: 2 }, { scale: 0.92, stride: 2 },
-      { scale: 0.85, stride: 3 }, { scale: 0.78, stride: 3 },
-      { scale: 0.70, stride: 4 }, { scale: 0.64, stride: 4 }
+      { scale: 1.00, stride: 2 }, { scale: 0.96, stride: 2 },
+      { scale: 0.92, stride: 2 }, { scale: 0.88, stride: 3 },
+      { scale: 0.84, stride: 3 }, { scale: 0.80, stride: 3 },
+      { scale: 0.76, stride: 4 }, { scale: 0.72, stride: 4 },
+      { scale: 0.68, stride: 4 }, { scale: 0.64, stride: 4 }
     ]
   };
-  let motionTier = 1;              // start one step down, adapt from there
+  let motionTier = 0;              // v60c: start at full live quality
   let motionFrameEma = 16;         // ms, exponential moving average
   let motionLastFrameAt = 0;
   let motionLastAdjustAt = 0;
+  let motionOverloadSince = 0;     // v60c: EMA > 30ms continuously since
+  let motionCheapSince = 0;        // v60c: EMA < 18ms continuously since
   let motionOffscreen = null;      // reusable, resized only on tier change
   let motionRenderCount = 0;
 
   function clearTextSpriteCache() {
     // Kept name: buildText3D calls this on material/text rebuild.
-    motionTier = 1;
+    motionTier = 0;
     motionFrameEma = 16;
     motionLastAdjustAt = performance.now();
+    motionOverloadSince = 0;
+    motionCheapSince = 0;
   }
 
   function drawExtrudedText3D(ctx, tSec, opts = {}) {
@@ -3311,7 +3410,7 @@
     // loop (exportMode+loopMode) direct at export quality, exact pose.
     if (material === 'grass' || opts.direct || opts.exportMode) {
       drawText3DDirect(ctx, tSec, opts.exportMode && opts.loopMode
-        ? { ...opts, stride: material === 'fur' ? 2 : 1 }
+        ? { ...opts, stride: material === 'fur' ? 2 : 1 } // v61: bubble full density in loop exports
         : opts);
       return;
     }
@@ -3322,17 +3421,42 @@
       if (dt > 0) motionFrameEma = motionFrameEma * 0.75 + Math.min(dt, 100) * 0.25;
     }
     motionLastFrameAt = now;
-    const turning = ctrl.dragging || Math.abs(ctrl.textVelYaw) > 0.04 ||
-      Math.abs(ctrl.textVelPitch) > 0.04;
-    // Adapt at most every 450ms. Step down fast when frames run long;
-    // step back up only when frames are comfortably cheap. While turning,
-    // never step up (quality pop mid-drag reads as a hitch).
-    if (turning && material === 'fur' && motionTier < 2) motionTier = 2;
-    if (motionFrameEma > 27 && motionTier < MOTION_TIERS[material].length - 1 && now - motionLastAdjustAt > 900) {
-      motionTier++; motionLastAdjustAt = now;
-    } else if (!turning && motionFrameEma < 19 && motionTier > 0 &&
-        now - motionLastAdjustAt > 700) {
-      motionTier--; motionLastAdjustAt = now;
+    const turning = ctrl.dragEngaged || Math.abs(ctrl.textVelYaw) > 0.04 ||
+      Math.abs(ctrl.textVelPitch) > 0.04 || ctrl.autoBlend > 0.01 ||
+      Math.abs(ctrl.targetTextYaw - ctrl.textYaw) > 0.002;
+    // v60c: quality is maintained through click and drag. No forced drop
+    // on turning. Step down one fine tier only if frames truly cannot
+    // hold: EMA above 30ms sustained for 1.2s (timer resets below 26ms),
+    // at most one step per 1.5s. Step back up only when not turning and
+    // EMA below 18ms sustained for 1s, one step per 1s. A press held
+    // below the drag threshold freezes quality completely (v60b).
+    const pressHeld = ctrl.dragging && !ctrl.dragEngaged;
+    if (pressHeld) {
+      motionOverloadSince = 0;
+      motionCheapSince = 0;
+    } else {
+      if (motionFrameEma > 30) {
+        if (!motionOverloadSince) motionOverloadSince = now;
+      } else if (motionFrameEma < 26) {
+        motionOverloadSince = 0;
+      }
+      if (!turning && motionFrameEma < 18) {
+        if (!motionCheapSince) motionCheapSince = now;
+      } else if (turning || motionFrameEma > 21) {
+        motionCheapSince = 0;
+      }
+      if (motionOverloadSince && now - motionOverloadSince >= 1200 &&
+          motionTier < MOTION_TIERS[material].length - 1 &&
+          now - motionLastAdjustAt >= 1500) {
+        motionTier++;
+        motionLastAdjustAt = now;
+        motionOverloadSince = now; // next step needs a fresh sustained period
+      } else if (motionCheapSince && now - motionCheapSince >= 1000 &&
+          motionTier > 0 && now - motionLastAdjustAt >= 1000) {
+        motionTier--;
+        motionLastAdjustAt = now;
+        motionCheapSince = now;
+      }
     }
     const tier = MOTION_TIERS[material][motionTier];
     const SS = tier.scale;
@@ -3347,7 +3471,7 @@
     drawText3DDirect(cx, tSec, {
       exportMode: true,
       noBee: true,
-      motion: turning,
+      motion: false, // v60c: full strand rendering during drag too, same as settle
       stride: tier.stride,
       fixedPose: {
         totalYaw: pose.totalYaw, totalPitch: pose.totalPitch,
@@ -3356,6 +3480,10 @@
     });
     motionRenderCount++;
     document.body.dataset.motionTier = String(motionTier);
+    document.body.dataset.turning = String(turning); // v60b QC hook
+    document.body.dataset.motionStride = String(tier.stride); // v60c QC hooks
+    document.body.dataset.motionScale = String(tier.scale);
+    document.body.dataset.frameEma = motionFrameEma.toFixed(1);
     document.body.dataset.motionMs = String(Math.round(performance.now() - t0));
     document.body.dataset.motionCount = String(motionRenderCount);
 
@@ -3514,11 +3642,13 @@
       : OBJECT_DEFS[state.object].label;
 
     const renderStr = state.object === 'text3d'
-      ? (state.material === 'fur' ? 'PUFFY FUR' : 'PUFFY GRASS')
+      ? (state.material === 'fur' ? 'PUFFY FUR'
+        : state.material === 'bubble' ? 'BUBBLE METALLIC' : 'PUFFY GRASS')
       : 'ASCII 3D';
 
     const rightLine2 = state.object === 'text3d'
-      ? (state.material === 'fur' ? 'PUFFY FUR' : 'CUSTOM TEXT')
+      ? (state.material === 'fur' ? 'PUFFY FUR'
+        : state.material === 'bubble' ? 'BUBBLE METALLIC' : 'CUSTOM TEXT')
       : 'SOFT BLOOM';
     const bgName = state.customBgHex ? 'CUSTOM COLOR' : BG_PRESETS[state.bgPreset].name;
 
@@ -3591,8 +3721,8 @@
       // Visible subject bounds in design space. The flower stem continues
       // past the bottom in the full-frame composition, so fit the bloom,
       // leaves and the stem section that reads as the whole subject.
-      const boundsTop = isText ? 285 : 210;
-      const boundsBottom = isText ? 795 : 1120;
+      const boundsTop = isText ? 385 : 210;   // v60f: text bounds center 640
+      const boundsBottom = isText ? 895 : 1120;
       const boundsCenter = (boundsTop + boundsBottom) * 0.5;
       const boundsHeight = boundsBottom - boundsTop;
       const pxPerCss = cw / Math.max(1, view.cssW);
@@ -3697,6 +3827,7 @@
 
   const ctrl = {
     dragging: false,
+    dragEngaged: false, // v60b: true only once a press travels past the drag threshold
     userYaw: 0,
     userPitch: 0,
     velYaw: 0,
@@ -3712,8 +3843,46 @@
     ptrY: 0,
     ptrActive: 0,
     pulseTimer: 0,
-    pulseActive: false
+    pulseActive: false,
+    // Drag smoothing (v60): userYaw/userPitch/textYaw/textPitch above are the
+    // rendered pose; these targets are where drag/inertia/auto-rotate want
+    // the pose to be. The rendered pose lerps toward the target each frame.
+    targetUserYaw: 0,
+    targetUserPitch: 0,
+    targetTextYaw: 0,
+    targetTextPitch: 0,
+    // Idle auto-rotate (v60): seconds since last interaction, 0..1 ease-in
+    // ramp, and its smootherstepped blend (drives speed + sway fade).
+    autoIdle: 0,
+    autoRamp: 0,
+    autoBlend: 0
   };
+
+  // Idle auto-rotate (v60): untouched for 10s -> continuous gentle yaw spin.
+  const AUTO_IDLE_SECONDS = 10.0;
+  const AUTO_RAMP_SECONDS = 2.5;   // ease-in: speed and sway fade ramp over this
+  const AUTO_ROTATE_SPEED = 0.32;  // rad/s, about 18deg/s, one turn in ~20s
+
+  // Any drag/pinch/tap/wheel/panel manipulation stops auto-rotate at once
+  // and restarts the idle timer. The faded-out share of the ambient sway is
+  // baked into the yaw state first, so restoring full sway cannot jump.
+  function noteUserInteraction() {
+    if (ctrl.autoBlend > 0) {
+      if (state.object === 'text3d') {
+        const ambientYaw = Math.sin(currentAnimSec * 0.95) * 0.045;
+        ctrl.textYaw -= ambientYaw * ctrl.autoBlend;
+        ctrl.targetTextYaw -= ambientYaw * ctrl.autoBlend;
+      } else {
+        const loopTheta = (((currentAnimSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION) / LOOP_DURATION * TAU;
+        const ambientYaw = Math.sin(loopTheta) * 0.60;
+        ctrl.userYaw -= ambientYaw * ctrl.autoBlend;
+        ctrl.targetUserYaw -= ambientYaw * ctrl.autoBlend;
+      }
+    }
+    ctrl.autoIdle = 0;
+    ctrl.autoRamp = 0;
+    ctrl.autoBlend = 0;
+  }
 
   // Tap-toggle bloom with auto-close: tap once to bloom open; once fully
   // open it holds for BLOOM_HOLD_SECONDS, then folds back to bud by itself.
@@ -3764,6 +3933,11 @@
   let pressStartTime = 0;  // for tap-vs-drag: a tap is short and barely moves
   let pressStartX = 0;
   let pressStartY = 0;
+  // v60b: a press becomes a drag only after this much cumulative travel
+  // (client px). Below it: no rotation, no turning quality drop, so a
+  // plain click leaves the fur exactly as it was.
+  const DRAG_ENGAGE_PX = 8;
+  let pressTravel = 0;     // cumulative client-px travel of the current press
 
   // Flexible drag feel: a little more travel per pixel, timestamp-normalized
   // velocity for reliable inertia, and a soft pitch boundary (resistance
@@ -3805,18 +3979,23 @@
   }
 
   artCanvas.addEventListener('pointerdown', (e) => {
+    noteUserInteraction();
     const p = clientToCanvas(e);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (artCanvas.setPointerCapture) {
       try { artCanvas.setPointerCapture(e.pointerId); } catch (_) {}
     }
 
-    ctrl.ptrTargetX = p.nx;
-    ctrl.ptrTargetY = p.ny;
-    ctrl.ptrActiveTarget = 1;
+    if (e.pointerType === 'mouse') {
+      ctrl.ptrTargetX = p.nx;
+      ctrl.ptrTargetY = p.ny;
+      ctrl.ptrActiveTarget = 1;
+    }
 
     if (pointers.size === 1) {
       ctrl.dragging = true;
+      ctrl.dragEngaged = false;
+      pressTravel = 0;
       dragLastX = p.cx;
       dragLastY = p.cy;
       dragLastTime = performance.now();
@@ -3828,9 +4007,25 @@
       ctrl.velPitch = 0;
       ctrl.textVelYaw = 0;
       ctrl.textVelPitch = 0;
+      // Grabbing stops any glide/auto-rotate lag under the finger: the drag
+      // target restarts from the rendered pose (position stays continuous).
+      ctrl.targetUserYaw = ctrl.userYaw;
+      ctrl.targetUserPitch = ctrl.userPitch;
+      ctrl.targetTextYaw = ctrl.textYaw;
+      ctrl.targetTextPitch = ctrl.textPitch;
       artCanvas.classList.add('dragging');
     } else if (pointers.size === 2) {
       ctrl.dragging = false;
+      ctrl.dragEngaged = false;
+      // Pinch is zoom-only: freeze rotation where it is rendered.
+      ctrl.velYaw = 0;
+      ctrl.velPitch = 0;
+      ctrl.textVelYaw = 0;
+      ctrl.textVelPitch = 0;
+      ctrl.targetUserYaw = ctrl.userYaw;
+      ctrl.targetUserPitch = ctrl.userPitch;
+      ctrl.targetTextYaw = ctrl.textYaw;
+      ctrl.targetTextPitch = ctrl.textPitch;
       const pts = Array.from(pointers.values());
       pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
       pinchStartZoom = state.zoom;
@@ -3840,19 +4035,38 @@
 
   artCanvas.addEventListener('pointermove', (e) => {
     const p = clientToCanvas(e);
-    ctrl.ptrTargetX = p.nx;
-    ctrl.ptrTargetY = p.ny;
-    ctrl.ptrActiveTarget = 1;
+    const prevPtr = pointers.get(e.pointerId);
+    // v60b: engagement check first, so parallax/rotation below can key off it.
+    // engageRatio = share of this move that rotates: 0 below the threshold,
+    // the beyond-threshold fraction on the crossing move, 1 once engaged.
+    let engageRatio = ctrl.dragEngaged ? 1 : 0;
+    if (prevPtr && pointers.size === 1 && ctrl.dragging && !ctrl.dragEngaged) {
+      const step = Math.hypot(e.clientX - prevPtr.x, e.clientY - prevPtr.y);
+      pressTravel += step;
+      if (pressTravel > DRAG_ENGAGE_PX) {
+        ctrl.dragEngaged = true;
+        engageRatio = step > 0 ? Math.min(1, (pressTravel - DRAG_ENGAGE_PX) / step) : 1;
+      }
+    }
+    // Hover (mouse, no press) and engaged drags drive parallax; a touch/pen
+    // press below the threshold must not shift the pose.
+    if (e.pointerType === 'mouse' || !prevPtr || ctrl.dragEngaged || pointers.size !== 1) {
+      ctrl.ptrTargetX = p.nx;
+      ctrl.ptrTargetY = p.ny;
+      ctrl.ptrActiveTarget = 1;
+    }
 
-    if (!pointers.has(e.pointerId)) return;
+    if (!prevPtr) return;
+    noteUserInteraction();
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointers.size === 1 && ctrl.dragging) {
-      const dx = p.cx - dragLastX;
-      const dy = p.cy - dragLastY;
-      dragDist += Math.hypot(dx, dy);
+      const dx = (p.cx - dragLastX) * engageRatio;
+      const dy = (p.cy - dragLastY) * engageRatio;
+      dragDist += Math.hypot(p.cx - dragLastX, p.cy - dragLastY);
       dragLastX = p.cx;
       dragLastY = p.cy;
+      if (!ctrl.dragEngaged) { dragLastTime = performance.now(); return; }
       const nowMs = performance.now();
       const dragDt = clamp((nowMs - dragLastTime) * 0.001, 0.008, 0.050);
       dragLastTime = nowMs;
@@ -3863,19 +4077,19 @@
         // pitch softly bounded (±0.50 rad around 0) so it never flips over.
         const dYaw = dx * DRAG_YAW_SENS;
         const dPitch = dy * DRAG_PITCH_SENS;
-        const nextYaw = ctrl.textYaw + dYaw;
-        const nextPitch = clamp(ctrl.textPitch + dPitch, -0.67, 0.33);
+        const nextYaw = ctrl.targetTextYaw + dYaw;
+        const nextPitch = clamp(ctrl.targetTextPitch + dPitch, -0.67, 0.33);
         ctrl.textVelYaw = lerp(ctrl.textVelYaw, clamp(dYaw / dragDt, -7.0, 7.0), velAlpha);
-        ctrl.textVelPitch = (nextPitch === ctrl.textPitch) ? 0 : lerp(ctrl.textVelPitch, clamp(dPitch / dragDt, -5.0, 5.0), velAlpha);
-        ctrl.textYaw = nextYaw;
-        ctrl.textPitch = nextPitch;
+        ctrl.textVelPitch = (nextPitch === ctrl.targetTextPitch) ? 0 : lerp(ctrl.textVelPitch, clamp(dPitch / dragDt, -5.0, 5.0), velAlpha);
+        ctrl.targetTextYaw = nextYaw;
+        ctrl.targetTextPitch = nextPitch;
       } else {
         const dYaw = dx * DRAG_YAW_SENS;
         const dPitch = dy * DRAG_PITCH_SENS;
-        const pitchStep = softPitchStep(ctrl.userPitch, dPitch);
-        const appliedPitch = pitchStep.value - ctrl.userPitch;
-        ctrl.userYaw += dYaw; // yaw stays unlimited: full turns either way
-        ctrl.userPitch = pitchStep.value;
+        const pitchStep = softPitchStep(ctrl.targetUserPitch, dPitch);
+        const appliedPitch = pitchStep.value - ctrl.targetUserPitch;
+        ctrl.targetUserYaw += dYaw; // yaw stays unlimited: full turns either way
+        ctrl.targetUserPitch = pitchStep.value;
         ctrl.velYaw = lerp(ctrl.velYaw, clamp(dYaw / dragDt, -7.0, 7.0), velAlpha);
         ctrl.velPitch = lerp(ctrl.velPitch, clamp(appliedPitch / dragDt, -5.0, 5.0), velAlpha);
       }
@@ -3887,6 +4101,7 @@
   });
 
   function releasePointer(e, cancelled) {
+    noteUserInteraction(); // idle timer restarts from release
     // Tap = single pointer, released (not cancelled), short press, minimal
     // movement. Dragging to rotate (or a long press) never toggles the bloom.
     const pressMs = performance.now() - pressStartTime;
@@ -3894,12 +4109,13 @@
     const isTap = !cancelled && pointers.size === 1 && pointers.has(e.pointerId) &&
                   dragDist < 12 && pressMove < 10 && pressMs < 500;
     if (isTap) {
-      if (state.object === 'text3d') triggerPulse();
+      if (state.object === 'text3d') { if (state.material === 'grass') triggerPulse(); }
       else toggleBloom();
     }
     pointers.delete(e.pointerId);
     if (pointers.size === 0) {
       ctrl.dragging = false;
+      ctrl.dragEngaged = false;
       artCanvas.classList.remove('dragging');
       if (e.pointerType === 'touch') {
         ctrl.ptrActiveTarget = 0;
@@ -3914,6 +4130,7 @@
   });
 
   artCanvas.addEventListener('wheel', (e) => {
+    noteUserInteraction();
     e.preventDefault();
     setZoom(state.zoom - Math.sign(e.deltaY) * 6);
   }, { passive: false });
@@ -3948,6 +4165,14 @@
   const lineSpacingSlider = document.getElementById('lineSpacingSlider');
   const lineSpacingVal = document.getElementById('lineSpacingVal');
   const downloadBtn = document.getElementById('downloadBtn');
+
+  // Panel controls that manipulate the object (chips, sliders, text, color
+  // wells, toggles, exports) stop auto-rotate and restart the idle timer.
+  // Capture phase so the sway bake lands before an export renders or the
+  // object switches, keeping the exported pose identical to the live one.
+  sheet.addEventListener('input', noteUserInteraction, true);
+  sheet.addEventListener('click', noteUserInteraction, true);
+  sheet.addEventListener('change', noteUserInteraction, true);
 
   let sheetOpen = false;
 
@@ -4255,6 +4480,8 @@
       // Reset to default angled 3D view (-0.5 yaw, 0.17 pitch) when selecting Text 3D
       ctrl.textYaw = 0;
       ctrl.textPitch = 0;
+      ctrl.targetTextYaw = 0;
+      ctrl.targetTextPitch = 0;
       ctrl.textVelYaw = 0;
       ctrl.textVelPitch = 0;
       buildText3D();
@@ -4601,27 +4828,64 @@
       panelPreview.amount = panelPreview.target;
     }
 
+    // Idle auto-rotate (v60). The timer only counts once loading is fully
+    // done (never spins the moment the overlay lifts), never while a finger
+    // is down, and not under the ?t= frozen-clock verification override.
+    const loadingDone = !document.body.dataset.loadingState ||
+      document.body.dataset.loadingState === 'done';
+    if (!loadingDone || TIME_OVERRIDE !== null || pointers.size > 0) {
+      ctrl.autoIdle = 0;
+      ctrl.autoRamp = 0;
+      ctrl.autoBlend = 0;
+    } else {
+      // Real elapsed time (clamped so a hidden tab cannot jump the pose):
+      // the physics cdt cap would stretch the 10s timer on slow frames.
+      const adt = Math.min(dt, 0.25);
+      ctrl.autoIdle += adt;
+      if (ctrl.autoIdle >= AUTO_IDLE_SECONDS) {
+        ctrl.autoRamp = Math.min(1, ctrl.autoRamp + adt / AUTO_RAMP_SECONDS);
+        const u = ctrl.autoRamp;
+        ctrl.autoBlend = u * u * u * (u * (u * 6 - 15) + 10); // smootherstep ease-in
+        const dYaw = AUTO_ROTATE_SPEED * ctrl.autoBlend * adt;
+        if (state.object === 'text3d') ctrl.targetTextYaw += dYaw;
+        else ctrl.targetUserYaw += dYaw;
+      }
+    }
+    document.body.dataset.dragEngaged = String(ctrl.dragEngaged); // v60b QC hook
+    document.body.dataset.autoBlend = ctrl.autoBlend.toFixed(3);
+    document.body.dataset.autoIdle = ctrl.autoIdle.toFixed(1);
+
     if (!ctrl.dragging) {
       // Longer, smoother glide after release (was exp(-4.2dt) for everything).
+      // Inertia advances the target pose; the rendered pose chases it below.
       const decay = Math.exp(-cdt * 2.35);
       const textDecay = Math.exp(-cdt * 3.4);
-      ctrl.userYaw += ctrl.velYaw * cdt;
-      const pitchStep = softPitchStep(ctrl.userPitch, ctrl.velPitch * cdt);
-      ctrl.userPitch = pitchStep.value;
+      ctrl.targetUserYaw += ctrl.velYaw * cdt;
+      const pitchStep = softPitchStep(ctrl.targetUserPitch, ctrl.velPitch * cdt);
+      ctrl.targetUserPitch = pitchStep.value;
       ctrl.velYaw *= decay;
       ctrl.velPitch *= decay * pitchStep.factor;
       if (Math.abs(ctrl.velYaw) < 0.02) ctrl.velYaw = 0;
       if (Math.abs(ctrl.velPitch) < 0.02) ctrl.velPitch = 0;
 
-      const nextTextYaw = ctrl.textYaw + ctrl.textVelYaw * cdt; // unlimited 360 yaw
-      const nextTextPitch = clamp(ctrl.textPitch + ctrl.textVelPitch * cdt, -0.67, 0.33);
+      const nextTextYaw = ctrl.targetTextYaw + ctrl.textVelYaw * cdt; // unlimited 360 yaw
+      const nextTextPitch = clamp(ctrl.targetTextPitch + ctrl.textVelPitch * cdt, -0.67, 0.33);
       ctrl.textVelYaw *= textDecay;
-      ctrl.textVelPitch = (nextTextPitch === ctrl.textPitch) ? 0 : ctrl.textVelPitch * textDecay;
+      ctrl.textVelPitch = (nextTextPitch === ctrl.targetTextPitch) ? 0 : ctrl.textVelPitch * textDecay;
       if (Math.abs(ctrl.textVelYaw) < 0.02) ctrl.textVelYaw = 0;
       if (Math.abs(ctrl.textVelPitch) < 0.02) ctrl.textVelPitch = 0;
-      ctrl.textYaw = nextTextYaw;
-      ctrl.textPitch = nextTextPitch;
+      ctrl.targetTextYaw = nextTextYaw;
+      ctrl.targetTextPitch = nextTextPitch;
     }
+
+    // Smooth drag rotation (v60): rendered pose chases the target with an
+    // exponential lerp (tau ~50ms), so pointer-event steps spread across
+    // frames instead of jumping, during drag, inertia glide, and auto-rotate.
+    const smoothAlpha = 1.0 - Math.exp(-cdt * 20.0);
+    ctrl.userYaw += (ctrl.targetUserYaw - ctrl.userYaw) * smoothAlpha;
+    ctrl.userPitch += (ctrl.targetUserPitch - ctrl.userPitch) * smoothAlpha;
+    ctrl.textYaw += (ctrl.targetTextYaw - ctrl.textYaw) * smoothAlpha;
+    ctrl.textPitch += (ctrl.targetTextPitch - ctrl.textPitch) * smoothAlpha;
 
     const pAlpha = 1.0 - Math.exp(-cdt * 5.2);
     const aAlpha = 1.0 - Math.exp(-cdt * 3.8);
@@ -4876,8 +5140,8 @@
       loadingCtx.save();
       loadingCtx.translate(cw * 0.5, ch * 0.5);
       loadingCtx.scale(sc, sc);
-      // SCREEN_CY (540) mapped to vertical screen center.
-      loadingCtx.translate(-W * 0.5, -540);
+      // SCREEN_CY (640, v60f) mapped to vertical screen center.
+      loadingCtx.translate(-W * 0.5, -640);
       // Offset into the bees' flight phase so both studio bees are
       // visibly orbiting, as in the preview.
       drawExtrudedText3D(loadingCtx, 3.4 + t * 0.9, { exportMode: true });
