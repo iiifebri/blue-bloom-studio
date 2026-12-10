@@ -3752,6 +3752,11 @@
     const SCREEN_CX = pose.screenCX;
     const SCREEN_CY = pose.screenCY;
     const material = text3dMaterialCache;
+    // Motion renders use fewer depth/light buckets: fewer, larger stroke
+    // paths rasterize much faster; painter order stays correct enough
+    // while turning, full bucketing returns on settle/exports.
+    const ZB = opts.motion ? 20 : PILLOW_ZBANDS;
+    const LB = opts.motion ? 5 : PILLOW_LBUCKETS;
     const isFur = material === 'fur';
     const isCloud = material === 'cloud';
 
@@ -3759,13 +3764,13 @@
     const palS = text3dPaletteCache.s;
 
     // 1. Clear linear-time Z-depth x lightness buckets
-    for (let zb = 0; zb < PILLOW_ZBANDS; zb++) {
+    for (let zb = 0; zb < ZB; zb++) {
       pillowDewBand[zb].length = 0;
       pillowBeeBand[zb].length = 0;
       const uArr = pillowUnderlay[zb];
       const bArr = pillowBase[zb];
       const tArr = pillowTip[zb];
-      for (let lb = 0; lb < PILLOW_LBUCKETS; lb++) {
+      for (let lb = 0; lb < LB; lb++) {
         uArr[lb].length = 0;
         bArr[lb].length = 0;
         tArr[lb].length = 0;
@@ -3774,11 +3779,15 @@
 
     // View-space Z range for bucketing far-to-near
     const Z_MIN = -280.0;
-    const Z_INV_SPAN = (PILLOW_ZBANDS - 1) / 560.0;
+    const Z_INV_SPAN = (ZB - 1) / 560.0;
 
     // 2. Project all volumetric 3D pillow grass blades and bin by Z-depth & 3D top-left puff lighting
     const blades = text3dBlades;
-    for (let i = 0; i < blades.length; i++) {
+    // Motion sprites may stride-sample strands (fur) with wider strokes:
+    // at sprite resolution + crossfade it reads the same, renders ~2x faster.
+    // Still exports never stride.
+    const stride = opts.stride || 1;
+    for (let i = 0; i < blades.length; i += stride) {
       const bl = blades[i];
 
       // Root (x, y, z) -> view space
@@ -3838,10 +3847,9 @@
       const backShade = bl.isBack ? 0.72 : 1.0;
 
       const lit = clamp01((0.18 + 0.82 * diffuse) * (0.48 + 0.56 * bl.puff) * (0.76 + 0.28 * depthCue) * backShade + bl.jitter);
-      const zBand = clamp(Math.floor((vz0 - Z_MIN) * Z_INV_SPAN), 0, PILLOW_ZBANDS - 1);
-      const lBaseIdx = clamp(Math.floor(lit * (PILLOW_LBUCKETS - 1)), 0, PILLOW_LBUCKETS - 1);
-      const lTipIdx = clamp(Math.floor(clamp01(lit + 0.16) * (PILLOW_LBUCKETS - 1)), 0, PILLOW_LBUCKETS - 1);
-
+      const zBand = clamp(Math.floor((vz0 - Z_MIN) * Z_INV_SPAN), 0, ZB - 1);
+      const lBaseIdx = clamp(Math.floor(lit * (LB - 1)), 0, LB - 1);
+      const lTipIdx = clamp(Math.floor(clamp01(lit + 0.16) * (LB - 1)), 0, LB - 1);
       if (isCloud) {
         // v49 Cloud: distinct plush cumulus puffs. Narrow, clean-white
         // lighting (blue only as a gentle underside shadow), radius shrinks
@@ -3851,12 +3859,12 @@
         // on a deterministic subset only (defines each puff without speckle).
         const under = clamp01((vny - 0.10) / 0.90); // 1 = surface faces down
         const cloudLit = clamp01(0.52 + 0.48 * lit - under * 0.34);
-        const cBaseIdx = clamp(Math.floor(cloudLit * (PILLOW_LBUCKETS - 1)), 0, PILLOW_LBUCKETS - 1);
-        const cTipIdx = clamp(Math.floor(clamp01(cloudLit + 0.10) * (PILLOW_LBUCKETS - 1)), 0, PILLOW_LBUCKETS - 1);
+        const cBaseIdx = clamp(Math.floor(cloudLit * (LB - 1)), 0, LB - 1);
+        const cTipIdx = clamp(Math.floor(clamp01(cloudLit + 0.10) * (LB - 1)), 0, LB - 1);
         const edgeScale = clamp(0.26 + bl.edge / 18.0, 0.26, 1.0);
         const counterScale = bl.inCounter ? 0.44 : 1.0;
         const r = (7.9 + bl.puff * 9.8) * edgeScale * counterScale *
-          (0.92 + (bl.jitter + 0.07) * 1.15) * p0;
+          (0.92 + (bl.jitter + 0.07) * 1.15) * p0 * (1 + 0.12 * (stride - 1));
         const isHeroPuff = bl.jitter > 0.018 && bl.puff > 0.34 && !bl.inCounter;
         if (isHeroPuff && vnz > 0.05) {
           // Gentle blue shadow crescent peeking below the puff.
@@ -3868,16 +3876,23 @@
         }
         continue;
       }
-      if (bl.isUnderlay && !bl.inCounter) {
+
+      if (bl.isUnderlay && !bl.inCounter && !opts.motion) {
         // Soft dense dark-moss root cushion so zero gaps peek through at any angle
         pillowUnderlay[zBand][lBaseIdx].push(sx0, sy0, sx0 + (sx1 - sx0) * 0.60 + 0.1, sy0 + (sy1 - sy0) * 0.60 + 0.1);
       }
-      pillowBase[zBand][lBaseIdx].push(sx0, sy0, sx1, sy1);
-      pillowTip[zBand][lTipIdx].push(sx1, sy1, sx2, sy2);
+      if (opts.motion) {
+        // One straight segment per strand while turning: half the stroke
+        // raster of the curved two-segment strand, same silhouette.
+        pillowBase[zBand][lTipIdx].push(sx0, sy0, sx2, sy2);
+      } else {
+        pillowBase[zBand][lBaseIdx].push(sx0, sy0, sx1, sy1);
+        pillowTip[zBand][lTipIdx].push(sx1, sy1, sx2, sy2);
+      }
     }
 
     // 3. Project true 3D front dew sparkles into their exact Z-depth bands
-    for (let i = 0; i < text3dDews.length; i++) {
+    for (let i = 0; !opts.motion && i < text3dDews.length; i++) {
       const d = text3dDews[i];
       const rx1 = d.x * cosY + d.z * sinY;
       const ry1 = d.y;
@@ -3888,7 +3903,7 @@
       const p = FOV / Math.max(220, CAM_DIST - vz);
       const sx = SCREEN_CX + vx * p;
       const sy = SCREEN_CY + vy * p;
-      const zBand = clamp(Math.floor((vz - Z_MIN) * Z_INV_SPAN) + 1, 0, PILLOW_ZBANDS - 1);
+      const zBand = clamp(Math.floor((vz - Z_MIN) * Z_INV_SPAN) + 1, 0, ZB - 1);
       pillowDewBand[zBand].push(sx, sy, d.r * p, d.star * p);
     }
 
@@ -3929,7 +3944,7 @@
         const gIdx = clamp(Math.floor(lit * (ramp.length - 1)) + flick - 1, 0, ramp.length - 1);
         const l = clamp(baseL * (0.50 + 0.80 * lit) * (0.84 + 0.20 * depthNorm) + spec * 28.0, 6, 96);
         const alpha = clamp((0.70 + 0.30 * depthNorm) * alphaMul, 0.05, 1.0);
-        const zBand = clamp(Math.floor((vz - Z_MIN) * Z_INV_SPAN), 0, PILLOW_ZBANDS - 1);
+        const zBand = clamp(Math.floor((vz - Z_MIN) * Z_INV_SPAN), 0, ZB - 1);
         pillowBeeBand[zBand].push({
           sx, sy,
           size: clamp(Math.round(size * persp), 6, 64),
@@ -3946,11 +3961,12 @@
     // 4. Draw all Z-depth bands strictly far-to-near (Painter's Algorithm)
     ctx.save();
     ctx.lineCap = 'round';
-    const baseW = isFur ? Math.max(0.85, 1.30 * zoomScale) : Math.max(1.4, 2.15 * zoomScale);
-    const tipW = isFur ? Math.max(0.65, 0.90 * zoomScale) : Math.max(1.15, 1.70 * zoomScale);
-    const cushionW = isFur ? Math.max(3.4, 5.2 * zoomScale) : Math.max(4.2, 7.4 * zoomScale);
+    const strideW = Math.pow(opts.stride || 1, 0.42); // stride2=1.34, 4=1.79, 6=2.12
+    const baseW = (isFur ? Math.max(0.85, 1.30 * zoomScale) : Math.max(1.4, 2.15 * zoomScale)) * strideW;
+    const tipW = (isFur ? Math.max(0.65, 0.90 * zoomScale) : Math.max(1.15, 1.70 * zoomScale)) * strideW;
+    const cushionW = (isFur ? Math.max(3.4, 5.2 * zoomScale) : Math.max(4.2, 7.4 * zoomScale)) * strideW;
 
-    for (let zb = 0; zb < PILLOW_ZBANDS; zb++) {
+    for (let zb = 0; zb < ZB; zb++) {
       const uArr = pillowUnderlay[zb];
       const bArr = pillowBase[zb];
       const tArr = pillowTip[zb];
@@ -3958,10 +3974,10 @@
       // 5a. Plush volumetric dark-moss underlay cushion for this depth slice
       // v49 cloud: underlay holds soft blue shadow crescents (ellipses).
       if (isCloud) {
-        for (let lb = 0; lb < PILLOW_LBUCKETS; lb++) {
+        for (let lb = 0; lb < LB; lb++) {
           const pts = uArr[lb];
           if (!pts.length) continue;
-          const f = lb / (PILLOW_LBUCKETS - 1);
+          const f = lb / (LB - 1);
           ctx.fillStyle = hslStr(palH + 4, Math.min(62, palS * 1.7), lerp(66, 82, f), 0.42);
           ctx.beginPath();
           for (let s2 = 0; s2 < pts.length; s2 += 3) {
@@ -3973,10 +3989,10 @@
         }
       }
       ctx.lineWidth = cushionW;
-      for (let lb = 0; !isCloud && lb < PILLOW_LBUCKETS; lb++) {
+      for (let lb = 0; !isCloud && lb < LB; lb++) {
         const segs = uArr[lb];
         if (!segs.length) continue;
-        const f = lb / (PILLOW_LBUCKETS - 1);
+        const f = lb / (LB - 1);
         ctx.strokeStyle = isFur
           ? hslStr(palH + lerp(-8, 3, f), palS * 0.82, lerp(36, 63, f), 0.62)
           : hslStr(palH + lerp(-12, 2, f), palS * 0.90, lerp(8, 30, f));
@@ -3990,10 +4006,10 @@
 
       // 5b. Base layer: cloud puffs (bucketed circle fills) or strand segments
       if (isCloud) {
-        for (let lb = 0; lb < PILLOW_LBUCKETS; lb++) {
+        for (let lb = 0; lb < LB; lb++) {
           const pts = bArr[lb];
           if (!pts.length) continue;
-          const f = lb / (PILLOW_LBUCKETS - 1);
+          const f = lb / (LB - 1);
           ctx.fillStyle = hslStr(palH + lerp(-2, 3, f), palS * lerp(0.95, 0.22, f), lerp(80, 97.5, f), 0.92);
           ctx.beginPath();
           for (let s = 0; s < pts.length; s += 3) {
@@ -4005,10 +4021,10 @@
         }
       } else {
         ctx.lineWidth = baseW;
-        for (let lb = 0; lb < PILLOW_LBUCKETS; lb++) {
+        for (let lb = 0; lb < LB; lb++) {
           const segs = bArr[lb];
           if (!segs.length) continue;
-          const f = lb / (PILLOW_LBUCKETS - 1);
+          const f = lb / (LB - 1);
           ctx.strokeStyle = isFur
             ? hslStr(palH + lerp(-8, 5, f), palS * 0.90, lerp(47, 79, f), 0.86)
             : hslStr(palH + lerp(-12, 5, f), palS * 0.96, lerp(11, 46, f));
@@ -4023,10 +4039,10 @@
 
       // 5c. Tip layer: cloud highlight puffs or lighter lit strand tips
       if (isCloud) {
-        for (let lb = 0; lb < PILLOW_LBUCKETS; lb++) {
+        for (let lb = 0; lb < LB; lb++) {
           const pts = tArr[lb];
           if (!pts.length) continue;
-          const f = lb / (PILLOW_LBUCKETS - 1);
+          const f = lb / (LB - 1);
           ctx.fillStyle = hslStr(palH, palS * 0.16, lerp(95, 100, f), 0.62);
           ctx.beginPath();
           for (let s = 0; s < pts.length; s += 3) {
@@ -4038,10 +4054,10 @@
         }
       } else {
         ctx.lineWidth = tipW;
-        for (let lb = 0; lb < PILLOW_LBUCKETS; lb++) {
+        for (let lb = 0; lb < LB; lb++) {
           const segs = tArr[lb];
           if (!segs.length) continue;
-          const f = lb / (PILLOW_LBUCKETS - 1);
+          const f = lb / (LB - 1);
           ctx.strokeStyle = isFur
             ? hslStr(palH + lerp(-3, 8, f), Math.max(18, palS * 0.62), lerp(63, 95, f), 0.92)
             : hslStr(palH + lerp(-4, 14, f), Math.min(100, palS + 4), lerp(18, 70, f));
@@ -4109,58 +4125,20 @@
 
 
   // =========================================================================
-  // FUR / CLOUD SPRITE CACHE (v48)
-  // Fur at approved density is ~100k+ strands: far too heavy to re-stroke
-  // every animation frame on a phone. Instead the material is rendered once
-  // per angle bucket (7.5 degree yaw steps, full 360) into an offscreen
-  // sprite at reduced resolution (fur/cloud are soft, so 0.68x is invisible),
-  // and the live frame just composites the sprite plus the live bees.
-  // Between buckets the sprite is approximated with a width/height scale
-  // correction; a missing bucket renders after motion settles (or at once
-  // when there is nothing close to show). Still exports bypass the cache and
-  // render direct at full quality; video export uses the cache.
+  // FUR / CLOUD ADAPTIVE DIRECT RENDER (v55)
+  // v48-v54 rendered fur/cloud into a yaw-bucket sprite cache. Even at
+  // 3-degree buckets with crossfade + idle prewarm, Ham still saw broken,
+  // choppy rotation on his phone: crossfades ghost, and every prewarm
+  // bucket render (16-28ms synchronous) steals a drag frame.
+  // v55 removes the cache from the live path entirely. Fur/cloud render
+  // DIRECT at the exact pose every frame, like grass, into one reusable
+  // offscreen at adaptive resolution with adaptive strand stride. A
+  // frame-time controller steps quality down while turning (fur stride
+  // up to 8 at 0.45x, cloud stride up to 3) and back up when frames are
+  // cheap, so pose continuity never depends on cache hits. Companions
+  // stay live glyphs split far/near around the offscreen. Still exports
+  // render direct at full quality; video loop renders direct too.
   // =========================================================================
-  const textSpriteCache = new Map();
-  let lastTextSprite = null;
-  let spritePending = null;
-  let spritePendingTimer = 0;
-  let spriteRenderCount = 0;
-  let spriteLastRenderMs = 0;
-
-  function clearTextSpriteCache() {
-    textSpriteCache.clear();
-    lastTextSprite = null;
-    spritePending = null;
-    if (spritePendingTimer) { clearTimeout(spritePendingTimer); spritePendingTimer = 0; }
-  }
-
-  function renderTextSprite(material, bucketYaw, bucketPitch, resTier) {
-    const t0 = performance.now();
-    const SS = resTier ? 0.95 : 0.68;
-    const c = makeCanvas(Math.round(720 * SS), Math.round(720 * SS));
-    const cx = c.getContext('2d');
-    cx.scale(SS, SS);
-    cx.translate(0, -180); // sprite covers design y 180..900, x 0..720
-    drawText3DDirect(cx, 0, {
-      exportMode: true,
-      noBee: true,
-      fixedPose: { totalYaw: bucketYaw, totalPitch: bucketPitch, zoomScale: 1, screenCX: 360, screenCY: 540 }
-    });
-    spriteRenderCount++;
-    spriteLastRenderMs = performance.now() - t0;
-    document.body.dataset.spriteMs = String(Math.round(spriteLastRenderMs));
-    document.body.dataset.spriteCount = String(spriteRenderCount);
-    const entry = { canvas: c, material, yaw: bucketYaw, pitch: bucketPitch, resTier };
-    const key = material + '|' + bucketYaw.toFixed(3) + '|' + bucketPitch.toFixed(3) + '|' + resTier;
-    textSpriteCache.set(key, entry);
-    while (textSpriteCache.size > 26) {
-      const oldest = textSpriteCache.keys().next().value;
-      if (textSpriteCache.get(oldest) === lastTextSprite) break;
-      textSpriteCache.delete(oldest);
-    }
-    return entry;
-  }
-
   // Collect bee glyphs projected with the text camera (same math as the
   // direct renderer's bee pass) so they can be split around the sprite:
   // far bees draw under it, near bees over it.
@@ -4227,58 +4205,93 @@
     ctx.restore();
   }
 
+  const MOTION_TIERS = {
+    fur: [
+      { scale: 1.00, stride: 2 }, { scale: 0.85, stride: 3 },
+      { scale: 0.70, stride: 4 }, { scale: 0.58, stride: 6 },
+      { scale: 0.48, stride: 8 }, { scale: 0.42, stride: 12 }
+    ],
+    cloud: [
+      { scale: 1.00, stride: 1 }, { scale: 0.88, stride: 1 },
+      { scale: 0.74, stride: 2 }, { scale: 0.60, stride: 2 },
+      { scale: 0.50, stride: 3 }, { scale: 0.44, stride: 4 }
+    ]
+  };
+  let motionTier = 1;              // start one step down, adapt from there
+  let motionFrameEma = 16;         // ms, exponential moving average
+  let motionLastFrameAt = 0;
+  let motionLastAdjustAt = 0;
+  let motionOffscreen = null;      // reusable, resized only on tier change
+  let motionRenderCount = 0;
+
+  function clearTextSpriteCache() {
+    // Kept name: buildText3D calls this on material/text rebuild.
+    motionTier = 1;
+    motionFrameEma = 16;
+    motionLastAdjustAt = performance.now();
+  }
+
   function drawExtrudedText3D(ctx, tSec, opts = {}) {
     const material = text3dMaterialCache;
-    // Grass always direct. Still exports (PNG/transparent) direct at full
-    // quality. Fur/cloud live + video loop go through the sprite cache.
-    if (material === 'grass' || opts.direct || (opts.exportMode && !opts.loopMode)) {
-      drawText3DDirect(ctx, tSec, opts);
+    // Grass always direct. Still exports direct at full quality. Video
+    // loop (exportMode+loopMode) direct at export quality, exact pose.
+    if (material === 'grass' || opts.direct || opts.exportMode) {
+      drawText3DDirect(ctx, tSec, opts.exportMode && opts.loopMode
+        ? { ...opts, stride: material === 'fur' ? 2 : 1 }
+        : opts);
       return;
     }
     const pose = computeTextPose(tSec, opts);
-    const YAW_STEP = Math.PI / 24; // 7.5 degrees, 48 buckets around the full 360
-    const bucketYaw = Math.round(pose.totalYaw / YAW_STEP) * YAW_STEP;
-    const bucketPitch = clamp(Math.round(pose.totalPitch / 0.06) * 0.06, -0.54, 0.54);
-    const resTier = state.zoom > 135 ? 1 : 0;
-    const key = material + '|' + bucketYaw.toFixed(3) + '|' + bucketPitch.toFixed(3) + '|' + resTier;
-    let entry = textSpriteCache.get(key);
-    if (entry) {
-      textSpriteCache.delete(key);
-      textSpriteCache.set(key, entry); // LRU touch
-    } else if (!lastTextSprite || lastTextSprite.material !== material ||
-               Math.abs(pose.totalYaw - lastTextSprite.yaw) > 0.35) {
-      entry = renderTextSprite(material, bucketYaw, bucketPitch, resTier);
-    } else {
-      // Show the nearest sprite with a scale correction and render the exact
-      // bucket once motion settles, so dragging never hitches mid-turn.
-      entry = lastTextSprite;
-      spritePending = { material, bucketYaw, bucketPitch, resTier };
-      if (spritePendingTimer) clearTimeout(spritePendingTimer);
-      spritePendingTimer = setTimeout(() => {
-        spritePendingTimer = 0;
-        if (spritePending && spritePending.material === text3dMaterialCache) {
-          renderTextSprite(spritePending.material, spritePending.bucketYaw,
-            spritePending.bucketPitch, spritePending.resTier);
-        }
-        spritePending = null;
-      }, 130);
+    const now = performance.now();
+    if (motionLastFrameAt) {
+      const dt = now - motionLastFrameAt;
+      if (dt > 0) motionFrameEma = motionFrameEma * 0.75 + Math.min(dt, 100) * 0.25;
     }
-    lastTextSprite = entry;
+    motionLastFrameAt = now;
+    const turning = ctrl.dragging || Math.abs(ctrl.textVelYaw) > 0.04 ||
+      Math.abs(ctrl.textVelPitch) > 0.04;
+    // Adapt at most every 450ms. Step down fast when frames run long;
+    // step back up only when frames are comfortably cheap. While turning,
+    // never step up (quality pop mid-drag reads as a hitch).
+    if (turning && material === 'fur' && motionTier < 2) motionTier = 2;
+    if (motionFrameEma > 27 && motionTier < MOTION_TIERS[material].length - 1 && now - motionLastAdjustAt > 900) {
+      motionTier++; motionLastAdjustAt = now;
+    } else if (!turning && motionFrameEma < 19 && motionTier > 0 &&
+        now - motionLastAdjustAt > 700) {
+      motionTier--; motionLastAdjustAt = now;
+    }
+    const tier = MOTION_TIERS[material][motionTier];
+    const SS = tier.scale;
+    const ow = Math.round(720 * SS), oh = Math.round(720 * SS);
+    if (!motionOffscreen) motionOffscreen = makeCanvas(720, 720);
+    const cx = motionOffscreen.getContext('2d');
+    cx.setTransform(1, 0, 0, 1, 0, 0);
+    cx.clearRect(0, 0, ow, oh);
+    cx.scale(SS, SS);
+    cx.translate(0, -180); // offscreen covers design y 180..900, x 0..720
+    const t0 = performance.now();
+    drawText3DDirect(cx, tSec, {
+      exportMode: true,
+      noBee: true,
+      motion: turning,
+      stride: tier.stride,
+      fixedPose: {
+        totalYaw: pose.totalYaw, totalPitch: pose.totalPitch,
+        zoomScale: 1, screenCX: 360, screenCY: 540
+      }
+    });
+    motionRenderCount++;
+    document.body.dataset.motionTier = String(motionTier);
+    document.body.dataset.motionMs = String(Math.round(performance.now() - t0));
+    document.body.dataset.motionCount = String(motionRenderCount);
 
     const beePts = opts.noBee ? [] : collectTextBees(tSec, pose);
     drawBeePoints(ctx, beePts, false);
-
-    // Width of a turning pillow: W|cos| + D|sin| (D/W ~ 0.12). Correct the
-    // bucket sprite toward the exact pose; exact at the bucket center.
-    const widthAt = (a) => Math.abs(Math.cos(a)) + 0.12 * Math.abs(Math.sin(a));
-    const scaleX = clamp(widthAt(pose.totalYaw) / widthAt(entry.yaw), 0.72, 1.38);
-    const scaleY = clamp((Math.cos(pose.totalPitch) + 0.10) / (Math.cos(entry.pitch) + 0.10), 0.82, 1.22);
     ctx.save();
     ctx.translate(pose.screenCX, pose.screenCY);
-    ctx.scale(pose.zoomScale * scaleX, pose.zoomScale * scaleY);
-    ctx.drawImage(entry.canvas, -360, -360, 720, 720);
+    ctx.scale(pose.zoomScale, pose.zoomScale);
+    ctx.drawImage(motionOffscreen, 0, 0, ow, oh, -360, -360, 720, 720);
     ctx.restore();
-
     drawBeePoints(ctx, beePts, true);
   }
 
@@ -4286,8 +4299,29 @@
   // BACKGROUND & HUD RENDERING (Shared by Live Canvas & Download PNG)
   // =========================================================================
 
-  // Full-canvas background (cw x ch pixels, identity transform)
+  // Full-canvas background (cw x ch pixels, identity transform).
+  // v55: cached to an offscreen keyed by size + bg choice; recreating
+  // gradients and repainting the full canvas every frame was stealing
+  // drag frames from the text render on phones.
+  let bgCacheCanvas = null;
+  let bgCacheKey = '';
   function drawBackground(ctx, cw, ch) {
+    const key = cw + 'x' + ch + '|' + state.bgPreset + '|' + (state.customBgHex || '');
+    if (bgCacheCanvas && bgCacheKey === key) {
+      ctx.drawImage(bgCacheCanvas, 0, 0);
+      return;
+    }
+    if (!bgCacheCanvas) bgCacheCanvas = makeCanvas(cw, ch);
+    if (bgCacheCanvas.width !== cw || bgCacheCanvas.height !== ch) {
+      bgCacheCanvas.width = cw;
+      bgCacheCanvas.height = ch;
+    }
+    const bctx = bgCacheCanvas.getContext('2d');
+    drawBackgroundUncached(bctx, cw, ch);
+    bgCacheKey = key;
+    ctx.drawImage(bgCacheCanvas, 0, 0);
+  }
+  function drawBackgroundUncached(ctx, cw, ch) {
     const sc = viewScaleFor(cw, ch);
     const grad = ctx.createLinearGradient(0, 0, 0, ch);
     let glowAlpha = 0.18;
@@ -5119,7 +5153,13 @@
     if (!mat || mat === state.material) return;
     state.material = mat;
     materialChips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c === chip));
-    if (state.object === 'text3d') buildText3D();
+    if (state.object === 'text3d') {
+      // Yield one frame so the chip tap paints before the heavy fur/cloud
+      // sampling rebuild; the old material keeps rendering meanwhile.
+      requestAnimationFrame(() => setTimeout(() => {
+        if (state.object === 'text3d' && state.material === mat) buildText3D();
+      }, 0));
+    }
   });
 
   // 1. Object chips
