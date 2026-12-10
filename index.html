@@ -2599,26 +2599,20 @@
       }
     }
 
-    // Gentle interior smoothing (boundary stays pinned at 0) for silky rounded pillow normals
-    let smoothDist = new Float32Array(bw * bh);
-    let smoothTmp = isFur ? new Float32Array(bw * bh) : null;
-    for (let pass = 0, passes = isFur ? 4 : 1; pass < passes; pass++) {
-      const src = pass === 0 ? distMap : smoothDist;
-      const dst = pass === 0 ? smoothDist : smoothTmp;
-      for (let y = 1; y < bh - 1; y++) {
-        const row = y * bw;
-        for (let x = 1; x < bw - 1; x++) {
-          if (distMap[row + x] === 0) { dst[row + x] = 0; continue; }
-          dst[row + x] = (
-            src[row + x] * 4.0 +
-            src[row + x - 1] + src[row + x + 1] +
-            src[row - bw + x] + src[row + bw + x] +
-            src[row - bw + x - 1] * 0.5 + src[row - bw + x + 1] * 0.5 +
-            src[row + bw + x - 1] * 0.5 + src[row + bw + x + 1] * 0.5
-          ) / 10.0;
-        }
+    // Gentle 1-pass interior smoothing (boundary stays pinned at 0) for silky rounded pillow normals
+    const smoothDist = new Float32Array(bw * bh);
+    for (let y = 1; y < bh - 1; y++) {
+      const row = y * bw;
+      for (let x = 1; x < bw - 1; x++) {
+        if (distMap[row + x] === 0) continue;
+        smoothDist[row + x] = (
+          distMap[row + x] * 4.0 +
+          distMap[row + x - 1] + distMap[row + x + 1] +
+          distMap[row - bw + x] + distMap[row + bw + x] +
+          distMap[row - bw + x - 1] * 0.5 + distMap[row - bw + x + 1] * 0.5 +
+          distMap[row + bw + x - 1] * 0.5 + distMap[row + bw + x + 1] * 0.5
+        ) / 10.0;
       }
-      if (pass > 0) { const sw = smoothDist; smoothDist = smoothTmp; smoothTmp = sw; }
     }
 
     const R_PUFF = clamp(maxDist * 0.60, 8.0, 16.5); // smaller radius: every stroke center reaches full puff, uniform volume
@@ -2647,9 +2641,9 @@
     const dispScale = Math.min(view.cssW / W, view.cssH / H);
     let frontStep, backStep;
     if (isFur) {
-      const furBudget = clamp(58000 * Math.pow(dispScale / 0.75, 1.05), 34000, 58000);
-      frontStep = clamp(Math.sqrt(maskArea / furBudget), 0.90, 1.62);
-      backStep = frontStep * 1.02;
+      const furBudget = clamp(52000 * Math.pow(dispScale / 0.75, 1.35), 20000, 52000);
+      frontStep = clamp(Math.sqrt(maskArea / furBudget), 0.95, 1.9);
+      backStep = frontStep * 1.04;
     } else {
       frontStep = clamp(Math.sqrt(maskArea / 8200), 2.7, 3.9);
       backStep = frontStep * 1.18;
@@ -2662,16 +2656,16 @@
       // Grass grows outward along local 3D surface normal with organic upward
       // tilt; fur droops softly downward (approved v4), same droop on the
       // back dome so the mirrored back fills solid like the front (v56).
-      const upBias = isFur ? 0.36 : (isBack ? -0.18 : -0.34);
-      const dirX = nx * (isFur ? 0.78 : 0.82) + (rand() - 0.5) * 0.44;
-      const dirY = ny * (isFur ? 0.72 : 0.74) + upBias + (rand() - 0.5) * (isFur ? 0.36 : 0.40);
-      const dirZ = nz * (isFur ? 0.74 : 0.86) + (rand() - 0.5) * 0.30;
+      const upBias = isFur ? 0.30 : (isBack ? -0.18 : -0.34);
+      const dirX = nx * (isFur ? 0.78 : 0.82) + (rand() - 0.5) * (isFur ? 0.34 : 0.44);
+      const dirY = ny * (isFur ? 0.70 : 0.74) + upBias + (rand() - 0.5) * (isFur ? 0.30 : 0.40);
+      const dirZ = nz * 0.86 + (rand() - 0.5) * 0.30;
       const dLen = Math.hypot(dirX, dirY, dirZ) || 1;
       const ux = dirX / dLen, uy = dirY / dLen, uz = dirZ / dLen;
 
       // Slight organic tip curve
-      const tipX = ux + (rand() - 0.5) * (isFur ? 0.42 : 0.36);
-      const tipY = uy + (isFur ? 0.44 : 0) + (rand() - 0.5) * (isFur ? 0.30 : 0.32);
+      const tipX = ux + (rand() - 0.5) * 0.36;
+      const tipY = uy + (isFur ? 0.38 : 0) + (rand() - 0.5) * (isFur ? 0.26 : 0.32);
       const tipZ = uz + (rand() - 0.5) * 0.24;
       const tLen = Math.hypot(tipX, tipY, tipZ) || 1;
 
@@ -2696,7 +2690,7 @@
         isBack,
         inCounter,
         edge: edgeDist === undefined ? 99 : edgeDist,
-        jitter: (rand() - 0.5) * (isFur ? 0.24 : 0.14)
+        jitter: (rand() - 0.5) * 0.14
       });
     }
 
@@ -2744,15 +2738,15 @@
 
           const len = inCounter
             ? (2.8 + rand() * (isFur ? 1.6 : 2.0))
-            : isFur ? (11.2 + infoP * 11.4) * (0.76 + rand() * 0.50)
+            : isFur ? (10.6 + infoP * 10.6) * (0.86 + rand() * 0.28)
             : (5.2 + infoP * 5.4) * (0.86 + rand() * 0.28);
 
           pushPillowBlade(lx, ly, zFront, nx, ny, nz, infoP, len, true, false, inCounter, infoD);
 
-          // Watertight curved rim fill: where the pillow wall curves steeply near the edge,
-          // wrap intermediate blades smoothly around the rounded equator from -zFront to +zFront!
-          if (infoD <= (isFur ? 14.5 : 7.5) && zFront > (isFur ? 2.6 : 4.2)) {
-            const nRim = clamp(Math.round(zFront / (isFur ? 3.8 : 6.0)), 1, isFur ? 7 : 4);
+          // Watertight curved rim fill: where the pillow wall curves steeply near the edge (0 < d <= 7.5),
+          // wrap intermediate grass blades smoothly around the rounded equator from -zFront to +zFront!
+          if (infoD <= 7.5 && zFront > 4.2) {
+            const nRim = clamp(Math.round(zFront / 6.0), 1, 4);
             for (let ri = 1; ri <= nRim; ri++) {
               const fracBase = (ri / (nRim + 1)) * 2.0 - 1.0; // (-1..+1)
               const frac = clamp(fracBase + (rand() - 0.5) * (0.65 / (nRim + 1)), -0.92, 0.92);
@@ -2765,7 +2759,7 @@
 
               const rimLen = inCounter
                 ? (2.4 + rand() * (isFur ? 1.3 : 1.6))
-                : isFur ? (12.2 + infoP * 10.8) * (0.82 + rand() * 0.38)
+                : isFur ? (9.4 + infoP * 8.0) * (0.86 + rand() * 0.26)
                 : (4.8 + infoP * 4.0) * (0.86 + rand() * 0.26);
               const rimPuff = infoP * (0.55 + 0.45 * Math.abs(frac));
               pushPillowBlade(lx, ly, zWall, wnx, wny, wnz, rimPuff, rimLen, !inCounter, frac < -0.25, inCounter, infoD);
@@ -2830,7 +2824,7 @@
         const inCounter = infoD < 6.5 && (blurData[(ay * T3D_W + ax) * 4 + 3] / 255) > 0.44;
 
         const len = inCounter ? (2.6 + rand() * (isFur ? 1.4 : 1.8))
-          : isFur ? (11.2 + infoP * 11.4) * (0.76 + rand() * 0.50)
+          : isFur ? (10.6 + infoP * 10.6) * (0.86 + rand() * 0.28)
           : (5.2 + infoP * 5.4) * (0.86 + rand() * 0.28);
         pushPillowBlade(lx, ly, zBack, nx, ny, nz, infoP, len, !inCounter, true, inCounter, infoD);
       }
@@ -2965,7 +2959,7 @@
       // Skip only deep rear blades pointing almost straight away from camera so far curved pillow silhouettes stay watertight.
       // Fur strands are long/wide and the cushion covers gaps, so cull
       // away-facing strands harder (big saving, silhouette stays full).
-      if (isFur) { if (vnz < -0.78) continue; }
+      if (isFur) { if (vnz < -0.32) continue; }
       else if (bl.isBack && vnz < -0.84) continue;
 
       const p0 = FOV / Math.max(220, CAM_DIST - vz0);
@@ -2981,8 +2975,8 @@
       const vmy = my1 * cosP - mz1 * sinP;
       const vmz = my1 * sinP + mz1 * cosP;
       const p1 = FOV / Math.max(220, CAM_DIST - vmz);
-      let sx1 = SCREEN_CX + vmx * p1;
-      let sy1 = SCREEN_CY + vmy * p1;
+      const sx1 = SCREEN_CX + vmx * p1;
+      const sy1 = SCREEN_CY + vmy * p1;
 
       // Tip -> view space
       const tx1 = bl.tx * cosY + bl.tz * sinY;
@@ -2992,36 +2986,22 @@
       const vty = ty1 * cosP - tz1 * sinP;
       const vtz = ty1 * sinP + tz1 * cosP;
       const p2 = FOV / Math.max(220, CAM_DIST - vtz);
-      let sx2 = SCREEN_CX + vtx * p2;
-      let sy2 = SCREEN_CY + vty * p2;
+      const sx2 = SCREEN_CX + vtx * p2;
+      const sy2 = SCREEN_CY + vty * p2;
 
       // Top-left 3D directional lighting + pillow puffiness shading (dark edges, bright puffed center)
       const rawDot = vnx * LX + vny * LY + vnz * LZ;
       const diffuse = clamp01((rawDot + 0.34) / 1.34);
       const depthCue = clamp01((vz0 + 220.0) / 440.0);
-      const backShade = bl.isBack ? (isFur ? 0.99 : 0.72) : 1.0; // fur back matches front brightness
+      const backShade = bl.isBack ? (isFur ? 0.90 : 0.72) : 1.0; // v56: fur back nearly as bright as front, no dark hollow interior
 
-      const lit = isFur
-        ? clamp(0.16 + (0.34 + 0.34 * diffuse) * (0.62 + 0.42 * bl.puff) * (0.90 + 0.14 * depthCue) * backShade + bl.jitter, 0.06, 0.94)
-        : clamp01((0.18 + 0.82 * diffuse) * (0.48 + 0.56 * bl.puff) * (0.76 + 0.28 * depthCue) * backShade + bl.jitter);
+      const lit = clamp01((0.18 + 0.82 * diffuse) * (0.48 + 0.56 * bl.puff) * (0.76 + 0.28 * depthCue) * backShade + bl.jitter);
       const zBand = clamp(Math.floor((vz0 - Z_MIN) * Z_INV_SPAN), 0, ZB - 1);
-      const lBaseIdx = clamp(Math.floor(lit * (isFur ? LB - 0.01 : LB - 1)), 0, LB - 1);
-      const lTipIdx = clamp(Math.floor(clamp01(lit + (isFur ? 0.04 : 0.16)) * (isFur ? LB - 0.01 : LB - 1)), 0, LB - 1);
+      const lBaseIdx = clamp(Math.floor(lit * (LB - 1)), 0, LB - 1);
+      const lTipIdx = clamp(Math.floor(clamp01(lit + 0.16) * (LB - 1)), 0, LB - 1);
       if (bl.isUnderlay && !bl.inCounter) { // v56: cushion in motion too, else fur turns hollow/speckled
-        // Soft dense root cushion so zero gaps peek through at any angle
-        if (isFur) {
-          const cf = 0.62 + 0.36 * (1.0 - Math.min(1.0, Math.abs(vnz)));
-          pillowUnderlay[zBand][lBaseIdx].push(sx0, sy0, sx0 + (sx1 - sx0) * cf + 0.1, sy0 + (sy1 - sy0) * cf + 0.1);
-        } else {
-          pillowUnderlay[zBand][lBaseIdx].push(sx0, sy0, sx0 + (sx1 - sx0) * 0.60 + 0.1, sy0 + (sy1 - sy0) * 0.60 + 0.1);
-        }
-      }
-      if (isFur && vnz < 0.75) {
-        const graze = clamp01((0.75 - Math.max(-0.2, vnz)) / 0.85) * 0.28;
-        sx1 += (sx1 - sx0) * graze;
-        sy1 += (sy1 - sy0) * graze;
-        sx2 += (sx2 - sx0) * graze;
-        sy2 += (sy2 - sy0) * graze;
+        // Soft dense dark-moss root cushion so zero gaps peek through at any angle
+        pillowUnderlay[zBand][lBaseIdx].push(sx0, sy0, sx0 + (sx1 - sx0) * 0.60 + 0.1, sy0 + (sy1 - sy0) * 0.60 + 0.1);
       }
       if (opts.motion) {
         // One straight segment per strand while turning: half the stroke
@@ -3104,9 +3084,9 @@
     ctx.save();
     ctx.lineCap = 'round';
     const strideW = Math.pow(opts.stride || 1, 0.42); // stride2=1.34, 4=1.79, 6=2.12
-    const baseW = (isFur ? Math.max(0.94, 1.38 * zoomScale) : Math.max(1.4, 2.15 * zoomScale)) * strideW;
-    const tipW = (isFur ? Math.max(0.58, 0.82 * zoomScale) : Math.max(1.15, 1.70 * zoomScale)) * strideW;
-    const cushionW = (isFur ? Math.max(3.9, 5.6 * zoomScale) : Math.max(4.2, 7.4 * zoomScale)) * strideW;
+    const baseW = (isFur ? Math.max(0.95, 1.45 * zoomScale) : Math.max(1.4, 2.15 * zoomScale)) * strideW;
+    const tipW = (isFur ? Math.max(0.72, 1.00 * zoomScale) : Math.max(1.15, 1.70 * zoomScale)) * strideW;
+    const cushionW = (isFur ? Math.max(4.2, 6.4 * zoomScale) : Math.max(4.2, 7.4 * zoomScale)) * strideW;
 
     for (let zb = 0; zb < ZB; zb++) {
       const uArr = pillowUnderlay[zb];
@@ -3119,7 +3099,7 @@
         if (!segs.length) continue;
         const f = lb / (LB - 1);
         ctx.strokeStyle = isFur
-          ? hslStr(palH + lerp(-13, -4, f), Math.min(96, palS * 0.99), lerp(28, 46, f), 0.98) // deep magenta root cushion, solid & never pale
+          ? hslStr(palH + lerp(-8, 3, f), palS * 0.85, lerp(44, 70, f), 0.96) // v56: near-opaque lighter cushion, gaps read plush not dark speckle
           : hslStr(palH + lerp(-12, 2, f), palS * 0.90, lerp(8, 30, f));
         ctx.beginPath();
         for (let s = 0; s < segs.length; s += 4) {
@@ -3137,9 +3117,7 @@
           if (!segs.length) continue;
           const f = lb / (LB - 1);
           ctx.strokeStyle = isFur
-            ? (opts.motion
-              ? hslStr(palH + lerp(-5, 7, f), Math.max(28, palS * 0.82), lerp(48, 80, f), 0.98)
-              : hslStr(palH + lerp(-10, 2, f), Math.min(98, palS * 0.96), lerp(37, 67, f), 0.98))
+            ? hslStr(palH + lerp(-8, 5, f), palS * 0.90, lerp(47, 79, f), 0.98)
             : hslStr(palH + lerp(-12, 5, f), palS * 0.96, lerp(11, 46, f));
           ctx.beginPath();
           for (let s = 0; s < segs.length; s += 4) {
@@ -3158,7 +3136,7 @@
           if (!segs.length) continue;
           const f = lb / (LB - 1);
           ctx.strokeStyle = isFur
-            ? hslStr(palH + lerp(-2, 9, f), Math.max(24, palS * 0.74), lerp(57, 88, f), 0.96)
+            ? hslStr(palH + lerp(-3, 8, f), Math.max(18, palS * 0.62), lerp(63, 95, f), 0.98)
             : hslStr(palH + lerp(-4, 14, f), Math.min(100, palS + 4), lerp(18, 70, f));
           ctx.beginPath();
           for (let s = 0; s < segs.length; s += 4) {
