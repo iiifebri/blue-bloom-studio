@@ -768,7 +768,6 @@
           <div class="chips" id="materialChips">
             <button class="chip active" type="button" data-material="grass"><span class="chip-dot" style="background:#22c55e"></span>Grass</button>
             <button class="chip" type="button" data-material="fur"><span class="chip-dot" style="background:#f472b6"></span>Puffy Fur</button>
-            <button class="chip" type="button" data-material="cloud"><span class="chip-dot" style="background:#e2e8f0"></span>Cloud</button>
           </div>
         </div>
         <div class="line-spacing-row is-hidden" id="lineSpacingRow">
@@ -1110,7 +1109,7 @@
     zoom: 100,
     lineSpacing: 84,
     bee: true,
-    material: 'grass' // Text 3D material: 'grass' | 'fur' | 'cloud'
+    material: 'grass' // Text 3D material: 'grass' | 'fur'
   };
 
   // Deterministic utilities
@@ -1837,197 +1836,6 @@
     });
   })();
 
-  // ---------- 2. HUMMINGBIRD STATIC TEMPLATES ----------
-  // Head, iridescent emerald torso, blazing magenta throat, needle-straight beak, forked tail
-  const HUM_HEAD = [];
-  const HUM_TORSO = [];
-  const HUM_BEAK = [];
-  const HUM_TAIL = [];
-  const HUM_WING_BLADE = [];
-
-  (function buildHummingbirdTemplates() {
-    let id = 410000;
-
-    // 2A. Rounded head centered at (x = +19.5, u = +17.8, r = 0)
-    const headRings = 7;
-    for (let ir = 0; ir <= headRings; ir++) {
-      const phi = (ir / headRings) * Math.PI; // 0 = crown top, PI = chin bottom
-      const sinP = Math.sin(phi), cosP = Math.cos(phi);
-      const nLon = Math.max(1, Math.round(sinP * 13));
-      for (let j = 0; j < nLon; j++) {
-        const th = (j / nLon) * TAU + (ir % 2) * (Math.PI / Math.max(1, nLon));
-        const dx = Math.cos(th) * sinP;
-        const du = cosP;
-        const dr = Math.sin(th) * sinP;
-        const x = 19.5 + dx * 9.3;
-        const u = 17.8 + du * 8.4;
-        const r = dr * 7.4;
-        // Lower front cheek/chin transitions into magenta gorget
-        const isGorget = du < -0.22 && dx > -0.25;
-        HUM_HEAD.push({
-          x, u, r,
-          nx: dx, nu: du, nr: dr,
-          isGorget,
-          crown: clamp01((du + 0.15) / 1.15),
-          seed: hashInt(id++)
-        });
-      }
-    }
-
-    // 2B. Streamlined hovering torso from neck/chest (t=0) down-back to rump (t=1)
-    let st = 0;
-    for (let t = 0.04; t <= 0.981; t += 0.068, st++) {
-      const cx = lerp(16.5, -19.5, t);
-      const cu = lerp(11.5, -14.2, t) - 2.6 * Math.sin(Math.PI * t);
-      // Plump chest swelling at t ~ 0.30, tapering smoothly to rump
-      const swell = Math.sin(Math.PI * (0.14 + 0.84 * Math.pow(t, 0.78)));
-      const radU = (10.6 * swell + 1.4) * (1 - 0.18 * t);
-      const radR = (8.8 * swell + 1.1) * (1 - 0.22 * t);
-      const nRing = t > 0.78 ? 9 : 13;
-
-      // Local spine tangent (forward-up along body)
-      const tx = 36.0, tu = 25.7;
-      const tLen = Math.hypot(tx, tu);
-      const tanX = tx / tLen, tanU = tu / tLen;
-      // Dorsal normal perpendicular to spine in x-u plane: (-tanU, +tanX)
-      const upX = -tanU, upU = tanX;
-
-      for (let j = 0; j < nRing; j++) {
-        const ang = (j / nRing) * TAU + (st % 2) * (Math.PI / nRing);
-        const ca = Math.cos(ang); // +1 = dorsal back, -1 = ventral chest/belly
-        const sa = Math.sin(ang); // ±1 = flanks
-
-        const x = cx + upX * (ca * radU);
-        const u = cu + upU * (ca * radU);
-        const r = sa * radR;
-        const nx = upX * ca;
-        const nu = upU * ca;
-        const nr = sa;
-
-        // Classify plumage region for unmistakable readability
-        // Magenta gorget: upper throat & upper front chest
-        const isGorget = t < 0.34 && ca < 0.18 && (x > 11.5 || (t < 0.20 && ca < 0.32));
-        // Soft pale-mint belly: lower ventral underside
-        const isBelly = !isGorget && ca < -0.34 && t > 0.24 && t < 0.88;
-        // Back dorsal emerald shimmer
-        const isBack = ca >= 0.05;
-
-        HUM_TORSO.push({
-          x, u, r, nx, nu, nr, t, ca, sa,
-          isGorget, isBelly, isBack,
-          seed: hashInt(id++)
-        });
-      }
-    }
-
-    // Extra dense jewel-like gorget throat feathers right at the chin/throat curve
-    // so the magenta throat pops brilliantly at small size!
-    for (let i = 0; i < 24; i++) {
-      const uFrac = (i % 6) / 5;
-      const rowF = Math.floor(i / 6) / 3;
-      const ang = (rowF - 0.5) * 1.45; // wraps across front throat
-      const x = lerp(24.5, 16.5, uFrac) + Math.cos(ang) * 1.6;
-      const u = lerp(12.2, 4.5, uFrac) - Math.abs(ang) * 0.7;
-      const r = Math.sin(ang) * lerp(5.2, 7.6, uFrac);
-      HUM_TORSO.push({
-        x, u, r,
-        nx: 0.72, nu: -0.22, nr: Math.sin(ang) * 0.65,
-        t: uFrac * 0.25, ca: -0.6, sa: Math.sin(ang),
-        isGorget: true, isBelly: false, isBack: false,
-        gorgetBoost: true,
-        seed: hashInt(id++)
-      });
-    }
-
-    // 2C. Long needle-straight beak: from (x = +26.5, u = +17.5) out to (x = +64.5, u = +15.0)
-    const beakSteps = 17;
-    for (let i = 0; i <= beakSteps; i++) {
-      const t = i / beakSteps;
-      const bx = lerp(26.5, 64.5, t);
-      const bu = lerp(17.5, 15.0, t);
-      // Dark sturdy core along the needle
-      HUM_BEAK.push({
-        x: bx, u: bu - 0.45 * (1 - t), r: 0,
-        nx: 0.15, nu: -0.5, nr: 0.85,
-        t, kind: 'core', seed: hashInt(id++)
-      });
-      // Crisp bright top highlight ridge so beak is razor-readable against deep blue sky
-      HUM_BEAK.push({
-        x: bx, u: bu + 0.75 * (1 - t * 0.65), r: 0.55 * (1 - t * 0.7),
-        nx: -0.1, nu: 0.92, nr: 0.35,
-        t, kind: 'ridge', seed: hashInt(id++)
-      });
-      // Wider base flanges joining the head cleanly
-      if (t < 0.30) {
-        const w = (1 - t / 0.30) * 1.75;
-        for (let sgn = -1; sgn <= 1; sgn += 2) {
-          HUM_BEAK.push({
-            x: bx, u: bu - 0.3, r: sgn * w,
-            nx: 0.2, nu: 0.1, nr: sgn,
-            t, kind: 'base', seed: hashInt(id++)
-          });
-        }
-      }
-    }
-
-    // 2D. Distinct forked tail (deep V-notch, slightly fanned toward camera so fork reads cleanly!)
-    // Two elongated outer prongs + short inner central feathers creating an unmistakable V-fork
-    const tailLen = 13;
-    for (let sgn = -1; sgn <= 1; sgn += 2) {
-      for (let i = 1; i <= tailLen; i++) {
-        const t = i / tailLen; // 0 at rump, 1 at fork tip
-        // Prong centerline sweeps down-back with clear V-spread in both U and R
-        const spread = Math.pow(t, 1.12);
-        const px = -18.0 - t * 31.0 - (sgn > 0 ? 1.5 * t : -1.5 * t);
-        const pu = -13.2 - t * 21.0 + sgn * 6.8 * spread;
-        const pr = sgn * (1.2 + 8.6 * spread);
-        const featherW = lerp(2.2, 1.15, t * 0.8);
-
-        // Outer bright aquamarine edge of each fork prong
-        HUM_TAIL.push({
-          x: px, u: pu + sgn * featherW * 0.65, r: pr + sgn * featherW * 0.65,
-          nx: -0.25, nu: 0.72, nr: 0.64 * sgn,
-          t, sgn, edge: true, seed: hashInt(id++)
-        });
-        // Inner dark indigo-teal vane of each fork prong
-        HUM_TAIL.push({
-          x: px + 0.8, u: pu - sgn * featherW * 0.45, r: pr - sgn * featherW * 0.45,
-          nx: -0.2, nu: 0.55, nr: 0.8 * sgn,
-          t, sgn, edge: false, seed: hashInt(id++)
-        });
-      }
-    }
-    // Short inner central tail feathers (stop early at t = 0.44 to carve out the clean V-notch!)
-    for (let i = 1; i <= 5; i++) {
-      const t = (i / 5) * 0.44;
-      const px = -18.0 - t * 28.0;
-      const pu = -13.2 - t * 20.5;
-      HUM_TAIL.push({
-        x: px, u: pu, r: 0,
-        nx: -0.25, nu: 0.78, nr: 0.55,
-        t, sgn: 0, edge: false, seed: hashInt(id++)
-      });
-    }
-
-    // 2E. Sleek pointed scythe-blade hummingbird wing (instanced across rapid blur ghosts)
-    for (let iu = 1; iu <= 12; iu++) {
-      const u = iu / 12.0; // span 0..1
-      // Narrow pointed aerodynamic chord profile
-      const chordProfile = Math.sin(Math.PI * Math.pow(u, 0.72)) * (1.0 - 0.32 * u);
-      const cnt = Math.max(1, Math.round(1 + 3.2 * chordProfile));
-      for (let j = 0; j < cnt; j++) {
-        const v = cnt === 1 ? 0 : j / (cnt - 1); // 0 = sharp leading edge, 1 = trailing edge
-        const span = 53.0 * u;
-        const back = 2.0 + 13.5 * chordProfile * v + 5.5 * u * u; // slight swept scythe curve
-        HUM_WING_BLADE.push({
-          u, v, span, back,
-          isLead: j === 0,
-          seed: hashInt(id++)
-        });
-      }
-    }
-  })();
-
   // =========================================================================
   // CREATURE 1 EMITTER: BUTTERFLY
   // =========================================================================
@@ -2222,262 +2030,14 @@
     }
   }
 
-  // =========================================================================
-  // CREATURE 2 EMITTER: HUMMINGBIRD
-  // =========================================================================
-
-  function emitAgyHummingbird(tb, p0, F, emit) {
-    const loopPh = tb / LOOP_DURATION;
-
-    // Characteristic hovering hummingbird poise: rapid micro-hover vibration + smooth dart-and-hold!
-
-    // Micro hover tremor from 50Hz wingbeats
-    const microY = Math.sin(tb * 22.0) * 1.4;
-    const tailPump = Math.sin(loopPh * TAU * 4.0) * 0.085;
-
-    // Readable side profile around the orbit: forward axis follows the
-    // horizontal travel direction with a slight head-up pitch (v51 axis),
-    // agy body/flank/up coordinates mapped onto it.
-    const ax = Math.tanh(F[0] * 2.4) || 0.35;
-    const H_fwd = v3norm([ax, -0.20, F[2] * 0.30]);
-    const H_rt = v3norm([H_fwd[2], 0, -H_fwd[0]]);
-    const H_up = v3norm(v3cross(H_rt, H_fwd));
-
-    function toWorld(x, u, r) {
-      x -= 2.0; u -= 2.0; // center beak/tail span on the bee orbit point
-      return [
-        p0[0] + H_up[0] * microY + H_fwd[0] * x + H_up[0] * u + H_rt[0] * r,
-        p0[1] + H_up[1] * microY + H_fwd[1] * x + H_up[1] * u + H_rt[1] * r,
-        p0[2] + H_up[2] * microY + H_fwd[2] * x + H_up[2] * u + H_rt[2] * r
-      ];
-    }
-    function normWorld(nx, nu, nr) {
-      return v3norm([
-        H_fwd[0] * nx + H_up[0] * nu + H_rt[0] * nr,
-        H_fwd[1] * nx + H_up[1] * nu + H_rt[1] * nr,
-        H_fwd[2] * nx + H_up[2] * nu + H_rt[2] * nr
-      ]);
-    }
-
-    // 1. Rounded emerald head
-    for (let i = 0; i < HUM_HEAD.length; i++) {
-      const p = HUM_HEAD[i];
-      const wp = toWorld(p.x, p.u, p.r);
-      const wn = normWorld(p.nx, p.nu, p.nr);
-      let hue, sat, baseL, rampId, sz;
-      if (p.isGorget) {
-        // Upper chin blends straight into iridescent magenta throat
-        hue = 330 + (p.seed % 12) - 6;
-        sat = 94;
-        baseL = 62;
-        rampId = 7;
-        sz = 9.0;
-      } else {
-        // Iridescent emerald crown with golden-lime top sheen
-        hue = lerp(164, 132, p.crown) + ((p.seed % 9) - 4);
-        sat = 84;
-        baseL = lerp(44, 65, p.crown);
-        rampId = 0;
-        sz = 8.9;
-      }
-      emit(wp[0], wp[1], wp[2], wn[0], wn[1], wn[2], sz, hue, sat, baseL, rampId, p.seed, 1.0, false, loopPh, 1.0);
-    }
-
-    // 2. Crisp expressive eye (dark glossy pupil + bright glint + pale lower lid ring)
-    for (let sgn = -1; sgn <= 1; sgn += 2) {
-      const ep = toWorld(22.6, 18.8, sgn * 7.2);
-      const en = normWorld(0.3, 0.15, sgn * 0.94);
-      emit(ep[0], ep[1], ep[2], en[0], en[1], en[2], 10.6, 224, 38, 12, 1, 701 + sgn, 1.0, false, loopPh, 2.4);
-
-      const gp = toWorld(23.4, 19.7, sgn * 7.9);
-      emit(gp[0], gp[1], gp[2], en[0], en[1], en[2], 7.0, 195, 50, 96, 4, 711 + sgn, 1.0, false, loopPh, 2.8);
-
-      // Subtle pale eye-ring arc beneath eye for contrast against emerald cheek
-      for (let k = -1; k <= 1; k++) {
-        const rp = toWorld(22.4 + k * 1.4, 16.9 + Math.abs(k) * 0.5, sgn * 7.4);
-        emit(rp[0], rp[1], rp[2], en[0], en[1], en[2], 5.6, 160, 48, 82, 4, 725 + k * 3 + sgn, 0.85, false, loopPh, 2.2);
-      }
-    }
-
-    // 3. Long needle-straight beak (unmistakable straight silhouette!)
-    for (let i = 0; i < HUM_BEAK.length; i++) {
-      const b = HUM_BEAK[i];
-      const wp = toWorld(b.x, b.u, b.r);
-      const wn = normWorld(b.nx, b.nu, b.nr);
-      let hue, sat, baseL, rampId, sz;
-      if (b.kind === 'ridge') {
-        // Luminous cool silver-cyan specular highlight along the needle top edge
-        hue = 202;
-        sat = 42;
-        baseL = lerp(84, 74, b.t);
-        rampId = 6;
-        sz = lerp(7.8, 5.8, b.t);
-      } else if (b.kind === 'base') {
-        hue = 212;
-        sat = 36;
-        baseL = 32;
-        rampId = 1;
-        sz = 7.4;
-      } else {
-        // Sleek dark slate core
-        hue = 222;
-        sat = 32;
-        baseL = lerp(24, 34, b.t);
-        rampId = 6;
-        sz = lerp(8.4, 5.8, b.t);
-      }
-      emit(wp[0], wp[1], wp[2], wn[0], wn[1], wn[2], sz, hue, sat, baseL, rampId, b.seed, 1.0, true, loopPh, 2.0);
-    }
-
-    // 4. Iridescent green torso + blazing magenta throat (gorget) + soft pale-mint belly
-    for (let i = 0; i < HUM_TORSO.length; i++) {
-      const p = HUM_TORSO[i];
-      const wp = toWorld(p.x, p.u, p.r);
-      const wn = normWorld(p.nx, p.nu, p.nr);
-
-      let hue, sat, baseL, rampId, sz, layerBias = 0.6;
-      if (p.isGorget) {
-        // Jewel-like iridescent ruby-magenta gorget with shimmering hot-rose glints!
-        const shimmer = Math.sin(loopPh * TAU * 3.0 + p.x * 0.25 + p.u * 0.2);
-        hue = 326 + shimmer * 11 + ((p.seed % 9) - 4);
-        sat = 94;
-        baseL = (p.gorgetBoost ? 64 : 58) + shimmer * 9;
-        rampId = 7;
-        sz = p.gorgetBoost ? 9.4 : 9.0;
-        layerBias = 1.4;
-      } else if (p.isBelly) {
-        // Soft creamy-mint underside gives crisp 3D volume
-        hue = 158;
-        sat = 34;
-        baseL = 77 + ((p.seed % 7) - 3);
-        rampId = 0;
-        sz = 8.4;
-      } else {
-        // Iridescent emerald-jade back shifting to golden-chartreuse on top & teal on lower flanks
-        const topBias = clamp01((p.ca + 0.35) / 1.35);
-        hue = lerp(176, 134, topBias) + Math.sin(p.t * 4.5 + loopPh * TAU) * 6 + ((p.seed % 9) - 4);
-        sat = 84;
-        baseL = lerp(38, 63, topBias);
-        rampId = 0;
-        sz = 9.0;
-      }
-      emit(wp[0], wp[1], wp[2], wn[0], wn[1], wn[2], sz, hue, sat, baseL, rampId, p.seed, 1.0, false, loopPh, layerBias);
-    }
-
-    // 5. Distinct forked tail (gently pumping for hover balance)
-    const cosTP = Math.cos(tailPump), sinTP = Math.sin(tailPump);
-    const pivotX = -18.0, pivotU = -13.2;
-    for (let i = 0; i < HUM_TAIL.length; i++) {
-      const tf = HUM_TAIL[i];
-      const dx = tf.x - pivotX;
-      const du = tf.u - pivotU;
-      const rx = pivotX + dx * cosTP - du * sinTP;
-      const ru = pivotU + dx * sinTP + du * cosTP;
-      const wp = toWorld(rx, ru, tf.r);
-      const wn = normWorld(tf.nx, tf.nu, tf.nr);
-
-      const hue = tf.edge ? lerp(164, 186, tf.t) : lerp(196, 224, tf.t);
-      const sat = tf.edge ? 84 : 76;
-      const baseL = tf.edge ? lerp(64, 76, tf.t) : lerp(36, 48, tf.t);
-      const sz = tf.edge ? lerp(8.4, 7.2, tf.t) : lerp(8.8, 7.6, tf.t);
-      emit(wp[0], wp[1], wp[2], wn[0], wn[1], wn[2], sz, hue, sat, baseL, tf.edge ? 7 : 0, tf.seed, 0.98, true, loopPh, 0.2);
-    }
-
-    // 6. Fast blurred hummingbird wings (high-speed figure-8 motion-blur fan!)
-    // Render 7 ghost strokes across the sweep envelope so both live motion AND frame-0 stills
-    // unmistakably read as high-speed blurred hummingbird wings!
-    const fastPh = tb * 26.0 * TAU;
-    const ghostCount = 7;
-
-    for (let sgn = -1; sgn <= 1; sgn += 2) {
-      // Shoulder attachment cleanly on upper back (never obscures head, eye, beak, or magenta throat!)
-      const shX = 1.5;
-      const shU = 6.2;
-      const shR = sgn * 5.2;
-
-      for (let g = 0; g < ghostCount; g++) {
-        // Distribute ghosts evenly across the entire rapid stroke arc, anchored by instantaneous phase
-        const gFrac = g / (ghostCount - 1);
-        const ph = fastPh - g * 0.88;
-        // Blend rapid instantaneous beat with full figure-8 blur envelope
-        const sweep = Math.sin(ph);                       // -1 (back-up) .. +1 (forward-up)
-        const fig8 = Math.sin(2.0 * ph) * 0.22;           // classic figure-8 lift loop
-
-        // Wing arm direction in (x, u, r): sweeps cleanly UP and BACK above the body!
-        // Forward peak: (-0.08, +0.92, ±0.38) -> high above shoulders, behind head
-        // Back peak:    (-0.78, +0.52, ±0.34) -> swept sharply back over rump
-        const dirX = lerp(-0.80, 0.08, 0.5 + 0.5 * sweep) + (sgn < 0 ? 0.06 : 0.0);
-        const dirU = lerp(0.50, 0.92, 0.5 + 0.5 * sweep) + fig8 + (sgn < 0 ? 0.07 : 0.0);
-        const dirR = sgn * lerp(0.30, 0.52, 0.5 + 0.5 * Math.cos(ph));
-        const dLen = Math.hypot(dirX, dirU, dirR) || 1;
-        const ax = dirX / dLen, au = dirU / dLen, ar = dirR / dLen;
-
-        // Chord direction sweeps slightly back-down perpendicular to arm
-        const cx = -0.82, cu = -0.42, cr = sgn * 0.12;
-        const cLen = Math.hypot(cx, cu, cr) || 1;
-        const chx = cx / cLen, chu = cu / cLen, chr = cr / cLen;
-
-        const wn = normWorld(0.15, 0.65, sgn * 0.74);
-
-        // Peak instantaneous stroke (g === 0) is crisper; trailing blur ghosts fade smoothly
-        const isPrimary = g === 0;
-        const baseAlpha = isPrimary ? 0.56 : lerp(0.36, 0.13, gFrac);
-        const stride = isPrimary ? 1 : (g > 3 ? 2 : 1);
-
-        for (let i = 0; i < HUM_WING_BLADE.length; i += stride) {
-          const wb = HUM_WING_BLADE[i];
-          const wx = shX + ax * wb.span + chx * wb.back;
-          const wu = shU + au * wb.span + chu * wb.back;
-          const wr = shR + ar * wb.span + chr * wb.back;
-          const wp = toWorld(wx, wu, wr);
-
-          // Cool smoky-silver / iridescent cyan-emerald wing blur tint
-          const hue = wb.isLead ? lerp(172, 198, wb.u) : lerp(196, 224, wb.u);
-          const sat = wb.isLead ? 58 : 42;
-          const baseL = wb.isLead ? lerp(76, 90, wb.u) : lerp(62, 78, wb.u);
-          const alpha = baseAlpha * (wb.isLead ? 1.28 : 0.86) * (0.68 + 0.32 * (1 - wb.u * 0.4));
-          const sz = isPrimary ? lerp(9.4, 8.0, wb.u) : lerp(10.6, 8.8, wb.u);
-          const rampId = isPrimary && wb.isLead ? 6 : 5;
-
-          emit(
-            wp[0], wp[1], wp[2],
-            wn[0], wn[1], wn[2],
-            sz, hue, sat, baseL, rampId, wb.seed + g * 31, alpha, true, loopPh + g * 0.07,
-            sgn > 0 ? 0.8 : -1.2
-          );
-        }
-      }
-
-      // Delicate translucent figure-8 tip blur arcs (air-stream ASCII shimmer along outer cone)
-      for (let k = 0; k < 11; k++) {
-        const arcT = k / 10;
-        const arcX = shX + lerp(-41.0, 5.5, arcT);
-        const arcU = shU + lerp(26.5, 48.0, Math.sin(arcT * Math.PI * 0.68)) + Math.sin(fastPh + k) * 1.4;
-        const arcR = shR + sgn * lerp(15.0, 26.0, Math.sin(arcT * Math.PI));
-        const wp = toWorld(arcX, arcU, arcR);
-        const edgeFade = Math.sin(Math.PI * (0.12 + 0.76 * arcT));
-        emit(
-          wp[0], wp[1], wp[2],
-          0, -0.7, 0.7,
-          9.2, 196, 56, 84, 5, 9200 + k * 13 + (sgn > 0 ? 100 : 0),
-          0.24 * edgeFade, true, loopPh + arcT * 0.2,
-          sgn > 0 ? 0.9 : -1.3
-        );
-      }
-    }
-  }
-
-
   // Emits every bee glyph point in flower-world coordinates via emit(...)
   function emitBee(tSec, flowerType, hd, emitIn, variant) {
     const v = variant || BEE_VARIANTS[0];
     // v50 companions on the exact bee base (orbit/path/heading/bank/glyph sink):
-    // butterfly for Puffy Fur (larger than bee so it reads on fur),
-    // hummingbird for Cloud (iridescent green/teal, long beak, fast bee-code wings).
+    // butterfly for Puffy Fur (larger than bee so it reads on fur).
     const isBfly = v.creature === 'butterfly';
-    const isHum = v.creature === 'hummingbird';
     const bHue = v.hue != null ? v.hue : 338;
-    const creatureScale = isBfly ? 0.80 : isHum ? 0.98 : 1.0; // v53: butterfly noticeably smaller (was 1.08), hummingbird unchanged
+    const creatureScale = isBfly ? 0.80 : 1.0; // v53: butterfly noticeably smaller (was 1.08)
     let creatureCenter = null;
     const emit = (px, py, pz, nx, ny, nz, size, hue, sat, baseL, rampId, seed, alphaMul, twoSided, lph) => {
       if (creatureCenter && creatureScale !== 1.0) {
@@ -2487,7 +2047,7 @@
         size *= creatureScale;
       }
       // agy rampIds -> studio BEE_RAMPS indices (bee ramps unchanged)
-      if (isBfly || isHum) rampId = [0, 1, 5, 2, 4, 6, 7, 8][rampId] != null ? [0, 1, 5, 2, 4, 6, 7, 8][rampId] : rampId;
+      if (isBfly) rampId = [0, 1, 5, 2, 4, 6, 7, 8][rampId] != null ? [0, 1, 5, 2, 4, 6, 7, 8][rampId] : rampId;
       emitIn(px, py, pz, nx, ny, nz, size, hue, sat, baseL, rampId, seed + v.seedOff, alphaMul, twoSided, lph);
     };
     const tMod = ((tSec % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
@@ -2577,13 +2137,12 @@
 
     // v52 agy companions on the bee orbit/frame computed above.
     if (isBfly) { emitAgyButterfly(tb, p0, F, U, Rt, emit); return; }
-    if (isHum) { emitAgyHummingbird(tb, p0, F, emit); return; }
 
     // Fuzzy striped body
     for (let i = 0; i < BEE_BODY.length; i++) {
       const b = BEE_BODY[i];
       const eu = b.c >= 0 ? 1.0 : 0.82;
-      const rr = b.rho * b.fz * pulse * (isBfly ? 0.60 : isHum ? 0.72 : 1.0);
+      const rr = b.rho * b.fz * pulse * (isBfly ? 0.60 : 1.0);
       const du = b.c * eu * rr;
       const dr = b.sn * rr;
       const px = p0[0] + F[0] * b.s * HL + U[0] * du + Rt[0] * dr;
@@ -2595,11 +2154,6 @@
       if (isBfly) {
         if (b.kind === 0) emit(px, py, pz, nx, ny, nz, b.thorax ? 9.4 : 8.6, bHue + (b.seed % 5) - 2, 68, b.thorax ? 44 : 40, 0, b.seed, 1.0, false, loopPh);
         else emit(px, py, pz, nx, ny, nz, 8.6, bHue - 18, 55, 25, 0, b.seed, 1.0, false, loopPh);
-      } else if (isHum) {
-        // iridescent green/teal body, magenta gorget on thorax bands
-        if (b.thorax && b.kind === 1) emit(px, py, pz, nx, ny, nz, 9.2, 322, 82, 46, 0, b.seed, 1.0, false, loopPh);
-        else if (b.kind === 0) emit(px, py, pz, nx, ny, nz, b.thorax ? 9.4 : 8.6, bHue + (b.seed % 9) - 4, 88, b.thorax ? 48 : 42, 0, b.seed, 1.0, false, loopPh);
-        else emit(px, py, pz, nx, ny, nz, 8.6, bHue - 24, 72, 26, 0, b.seed, 1.0, false, loopPh);
       } else if (b.kind === 0) {
         emit(px, py, pz, nx, ny, nz, b.thorax ? 9.4 : 8.6, 46 + (b.seed % 5) - 2, 96, b.thorax ? 60 : 56, 0, b.seed, 1.0, false, loopPh);
       } else {
@@ -2609,11 +2163,10 @@
 
     // Eyes (bright glints) + antennae
     for (let sgn = -1; sgn <= 1; sgn += 2) {
-      const e = at(p0, 0.80 * HL, 2.2, sgn * (isBfly || isHum ? 3.4 : 4.8));
+      const e = at(p0, 0.80 * HL, 2.2, sgn * (isBfly ? 3.4 : 4.8));
       if (isBfly) emit(e[0], e[1], e[2], Rt[0] * sgn, Rt[1] * sgn, Rt[2] * sgn, 7.5, 290, 38, 18, 4, 11, 1.0, false, loopPh);
-      else if (isHum) emit(e[0], e[1], e[2], Rt[0] * sgn, Rt[1] * sgn, Rt[2] * sgn, 7.5, 190, 40, 14, 4, 11, 1.0, false, loopPh);
       else emit(e[0], e[1], e[2], Rt[0] * sgn, Rt[1] * sgn, Rt[2] * sgn, 7.5, 200, 60, 88, 4, 11, 1.0, false, loopPh);
-      if (!isHum) {
+      {
         const a0 = at(p0, 0.93 * HL, 3.0, sgn * 1.8);
         const a1 = at(p0, 0.93 * HL + (isBfly ? 9 : 6), isBfly ? 8.0 : 5.0, sgn * (isBfly ? 5.0 : 3.4));
         const a2 = at(p0, 0.93 * HL + (isBfly ? 16 : 11), isBfly ? 10.0 : 4.0, sgn * (isBfly ? 10.0 : 7.2));
@@ -2628,21 +2181,6 @@
       }
     }
 
-    if (isHum) {
-      // Long straight beak forward from the head
-      for (let i = 0; i <= 7; i++) {
-        const bp = at(p0, 0.92 * HL + i * 7.6, 1.2 - i * 0.18, 0);
-        emit(bp[0], bp[1], bp[2], F[0], F[1], F[2], 9.5 - i * 0.7, 210, 24, 16 + i * 2, 3, 71 + i, 1.0, false, loopPh);
-      }
-      // Forked tail fan behind the abdomen
-      for (let i = 1; i <= 5; i++) {
-        for (let sgn = -1; sgn <= 1; sgn += 2) {
-          const tp = at(p0, -0.92 * HL - i * 6.0, -1.5 - i * 0.7, sgn * i * 2.6);
-          emit(tp[0], tp[1], tp[2], U[0], U[1], U[2], 9.5 - i * 0.7, bHue - 12, 80, 34 + i * 4, 0, 81 + i * 2 + (sgn > 0 ? 1 : 0), 1.0, true, loopPh);
-        }
-      }
-    }
-
     // Tiny legs: 3 pairs, two segments each, extended toward the disc when landed
     const stretch = 0.82 + 0.22 * wr;
     const legS = [0.46, 0.30, 0.14];
@@ -2652,34 +2190,31 @@
         const anchor = at(p0, legS[pair] * HL, -6.5, sgn * 3);
         const knee = at(anchor, legF[pair] * 4, -5.0 * stretch, sgn * 5);
         const foot = at(knee, legF[pair] * 4 - (1 - wr) * 5, -7.0 * stretch, sgn * 2);
-        emit(anchor[0], anchor[1], anchor[2], -U[0], -U[1], -U[2], 7, isBfly ? bHue - 30 : isHum ? 190 : 28, isBfly || isHum ? 40 : 28, 26, 3, 31 + pair, 1.0, false, loopPh);
-        emit(knee[0], knee[1], knee[2], -U[0], -U[1], -U[2], 7, isBfly ? bHue - 30 : isHum ? 190 : 28, isBfly || isHum ? 40 : 28, 28, 3, 41 + pair, 1.0, false, loopPh);
-        emit(foot[0], foot[1], foot[2], -U[0], -U[1], -U[2], 7, isBfly ? bHue - 30 : isHum ? 190 : 28, isBfly || isHum ? 40 : 28, 30, 3, 51 + pair, 1.0, false, loopPh);
+        emit(anchor[0], anchor[1], anchor[2], -U[0], -U[1], -U[2], 7, isBfly ? bHue - 30 : 28, isBfly ? 40 : 28, 26, 3, 31 + pair, 1.0, false, loopPh);
+        emit(knee[0], knee[1], knee[2], -U[0], -U[1], -U[2], 7, isBfly ? bHue - 30 : 28, isBfly ? 40 : 28, 28, 3, 41 + pair, 1.0, false, loopPh);
+        emit(foot[0], foot[1], foot[2], -U[0], -U[1], -U[2], 7, isBfly ? bHue - 30 : 28, isBfly ? 40 : 28, 30, 3, 51 + pair, 1.0, false, loopPh);
       }
     }
 
-    // Wings: exact bee wing rendering code and flap motion for all three.
+    // Wings: exact bee wing rendering code and flap motion.
     // Butterfly runs that same bee wing pass twice (fore + hind pair),
-    // recolored pastel, larger and rounder. Hummingbird runs it once,
-    // longer, teal, at double flap phase (fast wings, still seamless).
+    // recolored pastel, larger and rounder.
     const wingPasses = isBfly ? [
       { Ls: 58.0, Lc: 30.0, hingeF: 0.42, backOff: 0, light: 80 },
       { Ls: 50.0, Lc: 28.0, hingeF: 0.05, backOff: 14, light: 70 }
-    ] : isHum ? [
-      { Ls: 54.0, Lc: 20.0, hingeF: 0.40, backOff: 0, light: 82 }
     ] : [{ Ls: 34.0, Lc: 15.0, hingeF: 0.40, backOff: 0, light: 90 }];
     const flapA = 0.78 - 0.58 * wr;
     const th0 = 0.55 + 0.40 * wr;
     const sweep = 0.55 * wr;
-    const ghosts = isHum ? 2 : (wr > 0.85 ? 1 : 2);
+    const ghosts = wr > 0.85 ? 1 : 2;
     const RtW = isBfly ? v3norm(v3cross(F, U)) : Rt;
     for (const wp of wingPasses) {
       const Ls = wp.Ls, Lc = wp.Lc;
       const hinge = at(p0, wp.hingeF * HL, 8.5, 0);
       for (let g = 0; g < ghosts; g++) {
-        const ph = (isHum ? wph * 2.0 : wph) - g * 1.35 * (1 - wr);
+        const ph = wph - g * 1.35 * (1 - wr);
         const theta = th0 + flapA * Math.sin(ph);
-        const alpha = isBfly ? (g === 0 ? 0.92 : 0.45) : isHum ? (g === 0 ? 0.55 : 0.28) : (g === 0 ? 0.40 : 0.20);
+        const alpha = isBfly ? (g === 0 ? 0.92 : 0.45) : (g === 0 ? 0.40 : 0.20);
         for (let sgn = -1; sgn <= 1; sgn += 2) {
           let a = [
             RtW[0] * sgn * Math.cos(theta) + U[0] * Math.sin(theta),
@@ -2705,10 +2240,10 @@
                 hinge[1] + a[1] * Ls * u - F[1] * back,
                 hinge[2] + a[2] * Ls * u - F[2] * back,
                 nW[0], nW[1], nW[2],
-                isBfly ? 15.5 : isHum ? 12.0 : 10.5,
-                isBfly ? bHue : isHum ? bHue + 28 : 198,
-                isBfly ? 82 : isHum ? 62 : 55,
-                isBfly ? wp.light - 16 * u : isHum ? wp.light - 10 * u : 90,
+                isBfly ? 15.5 : 10.5,
+                isBfly ? bHue : 198,
+                isBfly ? 82 : 55,
+                isBfly ? wp.light - 16 * u : 90,
                 2, 61 + iu * 7 + j, alpha * (j === 0 ? 1.35 : 1.0), true, loopPh
               );
             }
@@ -2733,7 +2268,6 @@
 
   // Companions: same variants/orbit as bees.
   const BUTTERFLY_HUES = [338, 265];
-  const HUMMINGBIRD_HUES = [158, 186];
   function emitCompanions(tSec, flowerType, hd, emit, landSpots, count, creature, hues) {
     const n = Math.min(count == null ? BEE_VARIANTS.length : count, BEE_VARIANTS.length);
     for (let i = 0; i < n; i++) {
@@ -2745,14 +2279,10 @@
   function emitButterflies(tSec, flowerType, hd, emit, landSpots, count) {
     emitCompanions(tSec, flowerType, hd, emit, landSpots, count, 'butterfly', BUTTERFLY_HUES);
   }
-  function emitHummingbirds(tSec, flowerType, hd, emit, landSpots, count) {
-    emitCompanions(tSec, flowerType, hd, emit, landSpots, count, 'hummingbird', HUMMINGBIRD_HUES);
-  }
   // Text 3D companion by material: grass keeps two bees; fur gets one
-  // agy butterfly and cloud gets one agy hummingbird (v52).
+  // agy butterfly (v52).
   function emitTextCompanions(material, tSec, hd, emit, landSpots, count) {
     if (material === 'fur') emitButterflies(tSec, 'text3d', hd, emit, landSpots, 1);
-    else if (material === 'cloud') emitHummingbirds(tSec, 'text3d', hd, emit, landSpots, 1);
     else emitBees(tSec, 'text3d', hd, emit, landSpots, count);
   }
 
@@ -3228,20 +2758,17 @@
   const pillowBeeBand = Array.from({ length: PILLOW_ZBANDS }, () => []); // bee glyphs binned with grass depth
 
   function buildText3D() {
-    // v48 materials: Grass (original), Puffy Fur (approved fur v4 params),
-    // Cloud (soft white puffs). Same pillow geometry for all three; only
-    // sampling density, strand shape, and shading change.
-    const material = state.material || 'grass';
+    // v48 materials: Grass (original), Puffy Fur (approved fur v4 params).
+    // Same pillow geometry for both; only sampling density, strand shape,
+    // and shading change. (Cloud removed in v56.)
+    const material = state.material === 'fur' ? 'fur' : 'grass';
     const isFur = material === 'fur';
-    const isCloud = material === 'cloud';
     text3dMaterialCache = material;
     clearTextSpriteCache();
     // Petals well tints the 3D text (also respects Stem well if Petals was not changed).
-    // Fur defaults to plush pink, Cloud to soft blue-white, until a well is touched.
+    // Fur defaults to plush pink until a well is touched.
     if (!state.petalsHueOverride && !state.stemHueOverride && isFur) {
       text3dPaletteCache = { h: 338, s: 74 };
-    } else if (!state.petalsHueOverride && !state.stemHueOverride && isCloud) {
-      text3dPaletteCache = { h: 212, s: 26 };
     } else {
       const pGrass = state.petalsHueOverride
         ? getPartColorConfig('petals')
@@ -3257,7 +2784,7 @@
 
     // Measure widest line at reference size 100px with tight tracking (-2) to auto-fit block to ~612px wide
     const refSize = 100;
-    const trackingRatio = isCloud ? 0.040 : 0.018; // v53 cloud: tightened tracking (was 0.095), letters closer, counters unchanged/open
+    const trackingRatio = 0.018;
     maskCtx.save();
     maskCtx.font = `600 ${refSize}px ${FONT_NAME}`;
     let maxRefW = 0;
@@ -3302,8 +2829,8 @@
         letters.push({
           ch,
           w,
-          jitterY: (randLayout() - 0.5) * Math.min(9, fontSize * 0.045) * (isCloud ? 0.35 : 1),
-          jitterRot: (randLayout() - 0.5) * 0.028 * (isCloud ? 0.35 : 1),
+          jitterY: (randLayout() - 0.5) * Math.min(9, fontSize * 0.045),
+          jitterRot: (randLayout() - 0.5) * 0.028,
           hasCounter: COUNTER_CHARS.has(ch)
         });
         totalW += w;
@@ -3337,9 +2864,7 @@
         const ly = baseY + m.jitterY;
         // Near-uniform inflation for every letter so stroke thickness matches;
         // counter letters slightly less so e/a/o counters stay open.
-        const strokeInflation = isCloud
-          ? (m.hasCounter ? fontSize * 0.004 : fontSize * 0.014)
-          : (m.hasCounter ? fontSize * 0.030 : fontSize * 0.052);
+        const strokeInflation = m.hasCounter ? fontSize * 0.030 : fontSize * 0.052;
 
         maskCtx.save();
         maskCtx.translate(lx, ly);
@@ -3478,18 +3003,12 @@
     // size. On a phone the design is shown at ~0.54x, so strands that fine are
     // sub-pixel; budget scales with displayed size (phone ~33500, desktop full
     // 52000) and the sprite cache (below) keeps the live frame cheap.
-    // Cloud puffs are wide, so a much smaller budget still reads fluffy.
     const dispScale = Math.min(view.cssW / W, view.cssH / H);
     let frontStep, backStep;
     if (isFur) {
       const furBudget = clamp(52000 * Math.pow(dispScale / 0.75, 1.35), 20000, 52000);
       frontStep = clamp(Math.sqrt(maskArea / furBudget), 0.95, 1.9);
       backStep = frontStep * 1.04;
-    } else if (isCloud) {
-      // v49: far fewer, larger samples = distinct cumulus puffs instead of
-      // thousands of tiny overlapping circles (the v48 speckle/cauliflower).
-      frontStep = clamp(Math.sqrt(maskArea / 3000), 3.9, 5.8);
-      backStep = frontStep * 1.35;
     } else {
       frontStep = clamp(Math.sqrt(maskArea / 8200), 2.7, 3.9);
       backStep = frontStep * 1.18;
@@ -3500,9 +3019,9 @@
 
     function pushPillowBlade(lx, ly, z, nx, ny, nz, puff, len, isUnderlay, isBack, inCounter, edgeDist) {
       // Grass grows outward along local 3D surface normal with organic upward
-      // tilt; fur droops softly downward (approved v4); cloud puffs sit on the
-      // surface with only a gentle outward lift.
-      const upBias = isFur ? (isBack ? 0.10 : 0.30) : (isCloud ? 0.04 : (isBack ? -0.18 : -0.34));
+      // tilt; fur droops softly downward (approved v4), same droop on the
+      // back dome so the mirrored back fills solid like the front (v56).
+      const upBias = isFur ? 0.30 : (isBack ? -0.18 : -0.34);
       const dirX = nx * (isFur ? 0.78 : 0.82) + (rand() - 0.5) * (isFur ? 0.34 : 0.44);
       const dirY = ny * (isFur ? 0.70 : 0.74) + upBias + (rand() - 0.5) * (isFur ? 0.30 : 0.40);
       const dirZ = nz * 0.86 + (rand() - 0.5) * 0.30;
@@ -3585,7 +3104,6 @@
           const len = inCounter
             ? (2.8 + rand() * (isFur ? 1.6 : 2.0))
             : isFur ? (10.6 + infoP * 10.6) * (0.86 + rand() * 0.28)
-            : isCloud ? (3.0 + infoP * 3.0) * (0.86 + rand() * 0.28)
             : (5.2 + infoP * 5.4) * (0.86 + rand() * 0.28);
 
           pushPillowBlade(lx, ly, zFront, nx, ny, nz, infoP, len, true, false, inCounter, infoD);
@@ -3593,7 +3111,7 @@
           // Watertight curved rim fill: where the pillow wall curves steeply near the edge (0 < d <= 7.5),
           // wrap intermediate grass blades smoothly around the rounded equator from -zFront to +zFront!
           if (infoD <= 7.5 && zFront > 4.2) {
-            const nRim = isCloud ? clamp(Math.round(zFront / 11.0), 1, 2) : clamp(Math.round(zFront / 6.0), 1, 4);
+            const nRim = clamp(Math.round(zFront / 6.0), 1, 4);
             for (let ri = 1; ri <= nRim; ri++) {
               const fracBase = (ri / (nRim + 1)) * 2.0 - 1.0; // (-1..+1)
               const frac = clamp(fracBase + (rand() - 0.5) * (0.65 / (nRim + 1)), -0.92, 0.92);
@@ -3607,13 +3125,12 @@
               const rimLen = inCounter
                 ? (2.4 + rand() * (isFur ? 1.3 : 1.6))
                 : isFur ? (9.4 + infoP * 8.0) * (0.86 + rand() * 0.26)
-                : isCloud ? (2.8 + infoP * 2.6) * (0.86 + rand() * 0.26)
                 : (4.8 + infoP * 4.0) * (0.86 + rand() * 0.26);
               const rimPuff = infoP * (0.55 + 0.45 * Math.abs(frac));
               pushPillowBlade(lx, ly, zWall, wnx, wny, wnz, rimPuff, rimLen, !inCounter, frac < -0.25, inCounter, infoD);
             }
           }
-        } else if (bVal > 0.30 && bVal < 0.52 && rand() < (isFur ? 0.80 : isCloud ? 0.0 : 0.32)) {
+        } else if (bVal > 0.30 && bVal < 0.52 && rand() < (isFur ? 0.80 : 0.32)) {
           // Soft fuzzy outer grass silhouette right along the rounded equator (z ≈ 0)
           const gxB = blurData[(py * T3D_W + (px + 2)) * 4 + 3] - blurData[(py * T3D_W + (px - 2)) * 4 + 3];
           const gyB = blurData[((py + 2) * T3D_W + px) * 4 + 3] - blurData[((py - 2) * T3D_W + px) * 4 + 3];
@@ -3629,7 +3146,7 @@
           const zRim = (rand() - 0.5) * 10.0;
           const nzRim = (rand() - 0.5) * 0.50;
           const nLen = Math.hypot(outX, outY, nzRim) || 1;
-          const flen = isFur ? 6.2 + rand() * 5.0 : isCloud ? 3.4 + rand() * 2.6 : 2.8 + rand() * 2.4;
+          const flen = isFur ? 6.2 + rand() * 5.0 : 2.8 + rand() * 2.4;
 
           pushPillowBlade(lx, ly, zRim, outX / nLen, outY / nLen, nzRim / nLen, 0.14, flen, false, false, false, 0);
         }
@@ -3673,7 +3190,6 @@
 
         const len = inCounter ? (2.6 + rand() * (isFur ? 1.4 : 1.8))
           : isFur ? (10.6 + infoP * 10.6) * (0.86 + rand() * 0.28)
-          : isCloud ? (3.0 + infoP * 3.0) * (0.86 + rand() * 0.28)
           : (5.2 + infoP * 5.4) * (0.86 + rand() * 0.28);
         pushPillowBlade(lx, ly, zBack, nx, ny, nz, infoP, len, !inCounter, true, inCounter, infoD);
       }
@@ -3683,7 +3199,7 @@
 
     // 4. Place true 3D glistening dew sparkles right on the plump front pillow peaks
     const dews = [];
-    const dewTarget = isCloud ? 0 : 13 + (numLines - 1) * 6;
+    const dewTarget = 13 + (numLines - 1) * 6;
     const randDew = mulberry32(4201 + totalCharsCount * 29);
     let attempts = 0;
     while (dews.length < dewTarget && attempts < 2400) {
@@ -3735,7 +3251,7 @@
   }
 
   // Render true 3D pillow-dome volumetric Text 3D directly (depth-sorted
-  // far-to-near). Grass always renders this way live; fur/cloud render this
+  // far-to-near). Grass always renders this way live; fur renders this
   // way into the sprite cache and for still exports. opts.fixedPose pins
   // yaw/pitch/zoom/center for sprite renders.
   function drawText3DDirect(ctx, tSec, opts = {}) {
@@ -3758,7 +3274,6 @@
     const ZB = opts.motion ? 20 : PILLOW_ZBANDS;
     const LB = opts.motion ? 5 : PILLOW_LBUCKETS;
     const isFur = material === 'fur';
-    const isCloud = material === 'cloud';
 
     const palH = text3dPaletteCache.h;
     const palS = text3dPaletteCache.s;
@@ -3807,10 +3322,9 @@
       const vnz = ny1 * sinP + nz1 * cosP;
 
       // Skip only deep rear blades pointing almost straight away from camera so far curved pillow silhouettes stay watertight.
-      // Fur/cloud strands are long/wide and the cushion covers gaps, so cull
+      // Fur strands are long/wide and the cushion covers gaps, so cull
       // away-facing strands harder (big saving, silhouette stays full).
-      if (isCloud) { if (vnz < -0.20) continue; }
-      else if (isFur) { if (vnz < -0.32) continue; }
+      if (isFur) { if (vnz < -0.32) continue; }
       else if (bl.isBack && vnz < -0.84) continue;
 
       const p0 = FOV / Math.max(220, CAM_DIST - vz0);
@@ -3844,40 +3358,13 @@
       const rawDot = vnx * LX + vny * LY + vnz * LZ;
       const diffuse = clamp01((rawDot + 0.34) / 1.34);
       const depthCue = clamp01((vz0 + 220.0) / 440.0);
-      const backShade = bl.isBack ? 0.72 : 1.0;
+      const backShade = bl.isBack ? (isFur ? 0.90 : 0.72) : 1.0; // v56: fur back nearly as bright as front, no dark hollow interior
 
       const lit = clamp01((0.18 + 0.82 * diffuse) * (0.48 + 0.56 * bl.puff) * (0.76 + 0.28 * depthCue) * backShade + bl.jitter);
       const zBand = clamp(Math.floor((vz0 - Z_MIN) * Z_INV_SPAN), 0, ZB - 1);
       const lBaseIdx = clamp(Math.floor(lit * (LB - 1)), 0, LB - 1);
       const lTipIdx = clamp(Math.floor(clamp01(lit + 0.16) * (LB - 1)), 0, LB - 1);
-      if (isCloud) {
-        // v49 Cloud: distinct plush cumulus puffs. Narrow, clean-white
-        // lighting (blue only as a gentle underside shadow), radius shrinks
-        // hard near edges/counters so letters stay separated and counters
-        // stay open. Layers: underlay = soft blue crescent under selected
-        // puffs, base = opaque white puff body, tip = bright top highlight
-        // on a deterministic subset only (defines each puff without speckle).
-        const under = clamp01((vny - 0.10) / 0.90); // 1 = surface faces down
-        const cloudLit = clamp01(0.52 + 0.48 * lit - under * 0.34);
-        const cBaseIdx = clamp(Math.floor(cloudLit * (LB - 1)), 0, LB - 1);
-        const cTipIdx = clamp(Math.floor(clamp01(cloudLit + 0.10) * (LB - 1)), 0, LB - 1);
-        const edgeScale = clamp(0.26 + bl.edge / 18.0, 0.26, 1.0);
-        const counterScale = bl.inCounter ? 0.44 : 1.0;
-        const r = (7.9 + bl.puff * 9.8) * edgeScale * counterScale *
-          (0.92 + (bl.jitter + 0.07) * 1.15) * p0 * (1 + 0.12 * (stride - 1));
-        const isHeroPuff = bl.jitter > 0.018 && bl.puff > 0.34 && !bl.inCounter;
-        if (isHeroPuff && vnz > 0.05) {
-          // Gentle blue shadow crescent peeking below the puff.
-          pillowUnderlay[zBand][cBaseIdx].push(sx0 + r * 0.10, sy0 + r * 0.30, r * 0.94);
-        }
-        pillowBase[zBand][cBaseIdx].push(sx0, sy0, r);
-        if (isHeroPuff && vnz > 0.22) {
-          pillowTip[zBand][cTipIdx].push(sx0 - r * 0.24, sy0 - r * 0.30, r * 0.52);
-        }
-        continue;
-      }
-
-      if (bl.isUnderlay && !bl.inCounter && !opts.motion) {
+      if (bl.isUnderlay && !bl.inCounter) { // v56: cushion in motion too, else fur turns hollow/speckled
         // Soft dense dark-moss root cushion so zero gaps peek through at any angle
         pillowUnderlay[zBand][lBaseIdx].push(sx0, sy0, sx0 + (sx1 - sx0) * 0.60 + 0.1, sy0 + (sy1 - sy0) * 0.60 + 0.1);
       }
@@ -3892,7 +3379,7 @@
     }
 
     // 3. Project true 3D front dew sparkles into their exact Z-depth bands
-    for (let i = 0; !opts.motion && i < text3dDews.length; i++) {
+    for (let i = 0; !opts.motion && cosY > 0.15 && i < text3dDews.length; i++) { // v56: front dew only, no sparkle through the back
       const d = text3dDews[i];
       const rx1 = d.x * cosY + d.z * sinY;
       const ry1 = d.y;
@@ -3962,39 +3449,22 @@
     ctx.save();
     ctx.lineCap = 'round';
     const strideW = Math.pow(opts.stride || 1, 0.42); // stride2=1.34, 4=1.79, 6=2.12
-    const baseW = (isFur ? Math.max(0.85, 1.30 * zoomScale) : Math.max(1.4, 2.15 * zoomScale)) * strideW;
-    const tipW = (isFur ? Math.max(0.65, 0.90 * zoomScale) : Math.max(1.15, 1.70 * zoomScale)) * strideW;
-    const cushionW = (isFur ? Math.max(3.4, 5.2 * zoomScale) : Math.max(4.2, 7.4 * zoomScale)) * strideW;
+    const baseW = (isFur ? Math.max(0.95, 1.45 * zoomScale) : Math.max(1.4, 2.15 * zoomScale)) * strideW;
+    const tipW = (isFur ? Math.max(0.72, 1.00 * zoomScale) : Math.max(1.15, 1.70 * zoomScale)) * strideW;
+    const cushionW = (isFur ? Math.max(4.2, 6.4 * zoomScale) : Math.max(4.2, 7.4 * zoomScale)) * strideW;
 
     for (let zb = 0; zb < ZB; zb++) {
       const uArr = pillowUnderlay[zb];
       const bArr = pillowBase[zb];
       const tArr = pillowTip[zb];
 
-      // 5a. Plush volumetric dark-moss underlay cushion for this depth slice
-      // v49 cloud: underlay holds soft blue shadow crescents (ellipses).
-      if (isCloud) {
-        for (let lb = 0; lb < LB; lb++) {
-          const pts = uArr[lb];
-          if (!pts.length) continue;
-          const f = lb / (LB - 1);
-          ctx.fillStyle = hslStr(palH + 4, Math.min(62, palS * 1.7), lerp(66, 82, f), 0.42);
-          ctx.beginPath();
-          for (let s2 = 0; s2 < pts.length; s2 += 3) {
-            const rr = pts[s2 + 2];
-            ctx.moveTo(pts[s2] + rr * 1.10, pts[s2 + 1]);
-            ctx.ellipse(pts[s2], pts[s2 + 1], rr * 1.10, rr * 0.86, 0, 0, TAU);
-          }
-          ctx.fill();
-        }
-      }
       ctx.lineWidth = cushionW;
-      for (let lb = 0; !isCloud && lb < LB; lb++) {
+      for (let lb = 0; lb < LB; lb++) {
         const segs = uArr[lb];
         if (!segs.length) continue;
         const f = lb / (LB - 1);
         ctx.strokeStyle = isFur
-          ? hslStr(palH + lerp(-8, 3, f), palS * 0.82, lerp(36, 63, f), 0.62)
+          ? hslStr(palH + lerp(-8, 3, f), palS * 0.85, lerp(44, 70, f), 0.96) // v56: near-opaque lighter cushion, gaps read plush not dark speckle
           : hslStr(palH + lerp(-12, 2, f), palS * 0.90, lerp(8, 30, f));
         ctx.beginPath();
         for (let s = 0; s < segs.length; s += 4) {
@@ -4004,29 +3474,15 @@
         ctx.stroke();
       }
 
-      // 5b. Base layer: cloud puffs (bucketed circle fills) or strand segments
-      if (isCloud) {
-        for (let lb = 0; lb < LB; lb++) {
-          const pts = bArr[lb];
-          if (!pts.length) continue;
-          const f = lb / (LB - 1);
-          ctx.fillStyle = hslStr(palH + lerp(-2, 3, f), palS * lerp(0.95, 0.22, f), lerp(80, 97.5, f), 0.92);
-          ctx.beginPath();
-          for (let s = 0; s < pts.length; s += 3) {
-            const rr = pts[s + 2];
-            ctx.moveTo(pts[s] + rr * 1.12, pts[s + 1]);
-            ctx.ellipse(pts[s], pts[s + 1], rr * 1.12, rr * 0.88, 0, 0, TAU);
-          }
-          ctx.fill();
-        }
-      } else {
+      // 5b. Base layer: strand segments
+      {
         ctx.lineWidth = baseW;
         for (let lb = 0; lb < LB; lb++) {
           const segs = bArr[lb];
           if (!segs.length) continue;
           const f = lb / (LB - 1);
           ctx.strokeStyle = isFur
-            ? hslStr(palH + lerp(-8, 5, f), palS * 0.90, lerp(47, 79, f), 0.86)
+            ? hslStr(palH + lerp(-8, 5, f), palS * 0.90, lerp(47, 79, f), 0.98)
             : hslStr(palH + lerp(-12, 5, f), palS * 0.96, lerp(11, 46, f));
           ctx.beginPath();
           for (let s = 0; s < segs.length; s += 4) {
@@ -4037,29 +3493,15 @@
         }
       }
 
-      // 5c. Tip layer: cloud highlight puffs or lighter lit strand tips
-      if (isCloud) {
-        for (let lb = 0; lb < LB; lb++) {
-          const pts = tArr[lb];
-          if (!pts.length) continue;
-          const f = lb / (LB - 1);
-          ctx.fillStyle = hslStr(palH, palS * 0.16, lerp(95, 100, f), 0.62);
-          ctx.beginPath();
-          for (let s = 0; s < pts.length; s += 3) {
-            const rr = pts[s + 2];
-            ctx.moveTo(pts[s] + rr * 1.14, pts[s + 1]);
-            ctx.ellipse(pts[s], pts[s + 1], rr * 1.14, rr * 0.84, 0, 0, TAU);
-          }
-          ctx.fill();
-        }
-      } else {
+      // 5c. Tip layer: lighter lit strand tips
+      {
         ctx.lineWidth = tipW;
         for (let lb = 0; lb < LB; lb++) {
           const segs = tArr[lb];
           if (!segs.length) continue;
           const f = lb / (LB - 1);
           ctx.strokeStyle = isFur
-            ? hslStr(palH + lerp(-3, 8, f), Math.max(18, palS * 0.62), lerp(63, 95, f), 0.92)
+            ? hslStr(palH + lerp(-3, 8, f), Math.max(18, palS * 0.62), lerp(63, 95, f), 0.98)
             : hslStr(palH + lerp(-4, 14, f), Math.min(100, palS + 4), lerp(18, 70, f));
           ctx.beginPath();
           for (let s = 0; s < segs.length; s += 4) {
@@ -4125,16 +3567,16 @@
 
 
   // =========================================================================
-  // FUR / CLOUD ADAPTIVE DIRECT RENDER (v55)
-  // v48-v54 rendered fur/cloud into a yaw-bucket sprite cache. Even at
+  // FUR ADAPTIVE DIRECT RENDER (v55, cloud removed v56)
+  // v48-v54 rendered fur into a yaw-bucket sprite cache. Even at
   // 3-degree buckets with crossfade + idle prewarm, Ham still saw broken,
   // choppy rotation on his phone: crossfades ghost, and every prewarm
   // bucket render (16-28ms synchronous) steals a drag frame.
-  // v55 removes the cache from the live path entirely. Fur/cloud render
+  // v55 removes the cache from the live path entirely. Fur renders
   // DIRECT at the exact pose every frame, like grass, into one reusable
   // offscreen at adaptive resolution with adaptive strand stride. A
   // frame-time controller steps quality down while turning (fur stride
-  // up to 8 at 0.45x, cloud stride up to 3) and back up when frames are
+  // up to 4 at 0.64x) and back up when frames are
   // cheap, so pose continuity never depends on cache hits. Companions
   // stay live glyphs split far/near around the offscreen. Still exports
   // render direct at full quality; video loop renders direct too.
@@ -4205,16 +3647,13 @@
     ctx.restore();
   }
 
+  // v56: fur quality floor raised (was scale 0.42 / stride 12): deep tiers
+  // read hollow and speckled. Cushion now draws in motion too.
   const MOTION_TIERS = {
     fur: [
-      { scale: 1.00, stride: 2 }, { scale: 0.85, stride: 3 },
-      { scale: 0.70, stride: 4 }, { scale: 0.58, stride: 6 },
-      { scale: 0.48, stride: 8 }, { scale: 0.42, stride: 12 }
-    ],
-    cloud: [
-      { scale: 1.00, stride: 1 }, { scale: 0.88, stride: 1 },
-      { scale: 0.74, stride: 2 }, { scale: 0.60, stride: 2 },
-      { scale: 0.50, stride: 3 }, { scale: 0.44, stride: 4 }
+      { scale: 1.00, stride: 2 }, { scale: 0.92, stride: 2 },
+      { scale: 0.85, stride: 3 }, { scale: 0.78, stride: 3 },
+      { scale: 0.70, stride: 4 }, { scale: 0.64, stride: 4 }
     ]
   };
   let motionTier = 1;              // start one step down, adapt from there
@@ -4266,7 +3705,7 @@
     if (!motionOffscreen) motionOffscreen = makeCanvas(720, 720);
     const cx = motionOffscreen.getContext('2d');
     cx.setTransform(1, 0, 0, 1, 0, 0);
-    cx.clearRect(0, 0, ow, oh);
+    cx.clearRect(0, 0, 720, 720); // v56: clear whole offscreen, stale edge column was the thin side line
     cx.scale(SS, SS);
     cx.translate(0, -180); // offscreen covers design y 180..900, x 0..720
     const t0 = performance.now();
@@ -4290,7 +3729,7 @@
     ctx.save();
     ctx.translate(pose.screenCX, pose.screenCY);
     ctx.scale(pose.zoomScale, pose.zoomScale);
-    ctx.drawImage(motionOffscreen, 0, 0, ow, oh, -360, -360, 720, 720);
+    ctx.drawImage(motionOffscreen, 2, 2, ow - 4, oh - 4, -358, -358, 716, 716); // v56: inset past edge column artifact
     ctx.restore();
     drawBeePoints(ctx, beePts, true);
   }
@@ -4440,11 +3879,11 @@
       : OBJECT_DEFS[state.object].label;
 
     const renderStr = state.object === 'text3d'
-      ? (state.material === 'fur' ? 'PUFFY FUR' : state.material === 'cloud' ? 'SOFT CLOUD' : 'PUFFY GRASS')
+      ? (state.material === 'fur' ? 'PUFFY FUR' : 'PUFFY GRASS')
       : 'ASCII 3D';
 
     const rightLine2 = state.object === 'text3d'
-      ? (state.material === 'fur' ? 'PUFFY FUR' : state.material === 'cloud' ? 'CLOUD TEXT' : 'CUSTOM TEXT')
+      ? (state.material === 'fur' ? 'PUFFY FUR' : 'CUSTOM TEXT')
       : 'SOFT BLOOM';
     const bgName = state.customBgHex ? 'CUSTOM COLOR' : BG_PRESETS[state.bgPreset].name;
 
@@ -5132,7 +4571,7 @@
   sheet.addEventListener('pointerup', finishCloseDrag);
   sheet.addEventListener('pointercancel', finishCloseDrag);
 
-  // Fur/cloud rebuilds sample far more strands than grass, so coalesce
+  // Fur rebuilds sample far more strands than grass, so coalesce
   // typing / color-well drags into one rebuild after a short pause.
   let textRebuildTimer = 0;
   function queueTextRebuild() {
@@ -5145,7 +4584,7 @@
     }, 170);
   }
 
-  // 1B. Material chips (Text 3D only): Grass / Puffy Fur / Cloud
+  // 1B. Material chips (Text 3D only): Grass / Puffy Fur
   materialChips.addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
     if (!chip) return;
@@ -5154,7 +4593,7 @@
     state.material = mat;
     materialChips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c === chip));
     if (state.object === 'text3d') {
-      // Yield one frame so the chip tap paints before the heavy fur/cloud
+      // Yield one frame so the chip tap paints before the heavy fur
       // sampling rebuild; the old material keeps rendering meanwhile.
       requestAnimationFrame(() => setTimeout(() => {
         if (state.object === 'text3d' && state.material === mat) buildText3D();
